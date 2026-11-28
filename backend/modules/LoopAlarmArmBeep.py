@@ -11,9 +11,9 @@ def arming_beep_thread():
         while armingTime > 0:
             if AlarmFunctions.arming:
                 armingStop = False
-                GPIO.output(sirenPin, GPIO.LOW)
-                time.sleep(0.035)
-                GPIO.output(sirenPin, GPIO.HIGH)
+                # GPIO.output(sirenPin, GPIO.LOW)
+                # time.sleep(0.035)
+                # GPIO.output(sirenPin, GPIO.HIGH)
                 time.sleep(1.5)
                 print(f'arming...{armingTime}')
                 armingTime -= 1.535
@@ -27,7 +27,6 @@ def arming_beep_thread():
             if AlarmFunctions.beep_request_app == False:
                 print('secure all house becouse request came from remote key')
                 AlarmFunctions.secure_all_house()
-
             else:
                 print('do nothing beacouse request came from app')
                 AlarmFunctions.beep_request_app = False

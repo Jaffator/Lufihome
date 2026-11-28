@@ -8,6 +8,9 @@ elementsName = ["AllHouse", "Nightmode",
 
 # --- function to call ---
 
+def broadcast_temp(tempdata):
+    print('--- Broadcast temp ---')
+    socketio.emit('broadcast_temp', tempdata, broadcast=True)
 
 def broadcast_updatedAreas():
     areasDict = query.get_Areas()
@@ -21,7 +24,7 @@ def broadcast_updatedAlarmEvent():
 
 
 def broadcast_sensorState(sensors):
-    print('--- Broadcast update sensor state ---')
+    # print('--- Broadcast update sensor state ---')
     socketio.emit('broadcast_sensorState', sensors, broadcast=True)
 
 

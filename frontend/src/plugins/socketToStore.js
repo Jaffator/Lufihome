@@ -2,7 +2,7 @@ import { socket } from "@/socket";
 
 export default function socketPlugin() {
   return (store) => {
-    // ------- to alarm store -------
+    // -------------- to alarm store --------------
     socket.on("areasUpdate", (data) => {
       store.commit("alarm/updateAreas", data);
     });
@@ -28,12 +28,17 @@ export default function socketPlugin() {
     socket.on("reset_origin", () => {
       store.commit("alarm/changeOrigin", false);
     });
-    // ------- to sensors store -------
+
+    // -------------- to sensors store --------------
     socket.on("broadcast_sensorState", (data) => {
       store.commit("sensors/updateSensorState", data);
     });
     socket.on("broadcast_gateState", (data) => {
       store.commit("sensors/updateGateState", data);
+      // -------------- to sensors store --------------
+    });
+    socket.on("broadcast_temp", (data) => {
+      store.commit("temp/updateData", data);
     });
   };
 }

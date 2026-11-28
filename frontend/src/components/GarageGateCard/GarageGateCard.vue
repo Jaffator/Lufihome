@@ -2,8 +2,8 @@
   <!------------ Sensor card ----------->
   <Dialog v-model="errorDialog" :dialogtext="errorDialogtext"></Dialog>
 
-  <v-container class="pa-1 mt-n1" fluid style="width: 100%">
-    <v-card :loading="loadingStrip" color="grey-darken-3" elevation="5" max-width="500" class="pa-0">
+  <v-container class="pa-1 mt-0 mb-1" fluid style="width: 100%">
+    <v-card :loading="loadingStrip" color="grey-darken-3" elevation="1" max-width="500" class="pa-0">
       <template v-slot:title>
         <v-icon class="ml-n1 mt-n2" icon="mdi mdi-garage" size="30"></v-icon>
         <text class="text-subtitle-3 ml-2">Garage gate</text>
@@ -207,7 +207,7 @@ export default {
   },
 };
 </script>
-<style>
+<style scoped>
 .v-switch__track {
   background-color: #757575;
 }

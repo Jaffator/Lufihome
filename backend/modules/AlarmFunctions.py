@@ -3,6 +3,8 @@ from modules import query
 import time
 from web import SocketIO_events
 from queue import Queue
+import os
+from datetime import datetime
 # global variables
 arming = False
 alert = False
@@ -16,6 +18,12 @@ queue = Queue()
 def reinit_alarm():
     queue.put('reinit_alarm')
 
+def log_event(event_text):
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    filename = os.path.join(script_dir, "logevent.txt")
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")  # Formát: YYYY-MM-DD HH:MM:SS
+    with open(filename, "a", encoding="utf-8") as file:
+        file.write(event_text + timestamp + "\n")
 
 def get_sensors_state():
     GPIO.setmode(GPIO.BCM)
@@ -122,7 +130,7 @@ def confirmBeep(type):  # type = 'armed' or 'disarmer
 
 
 def sireneOutput():
-    sirene = query.get_alarm_outputs()
+    sirene = query.get_Outputs('siren')
     for item in sirene:
         if item['Name'] == 'siren':
             sirenPin = item['DigitalPin']

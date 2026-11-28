@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 from copy import deepcopy
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions
+from modules import query, AlarmFunctions, LoopAlarmEvent
 import time
 from web import SocketIO_events
 from flask_jwt_extended import create_access_token
@@ -123,7 +123,7 @@ def deleteSensor():
 def newSensor():
     try:
         query.set_newSensor(request.json['Name'], request.json['Type'],
-                            request.json['DigitalPin'])
+                            request.json['DigitalPin'], 0)
         result = True
     except:
         sensorName = request.json['Name']
@@ -267,6 +267,7 @@ def getNightmode():
 @jwt_required()
 def turnOffSirene():
     AlarmFunctions.alert = False
+    print("..... Turning off Sirene")
     return jsonify(True)
 
 
@@ -281,6 +282,7 @@ def disarm():
 @alarm.route('/api/startBeeping', methods=['GET', 'POST'])
 @jwt_required()
 def startBeeping():
+    AlarmFunctions.log_event("Event z /api/startBeeping: ")
     try:
         AlarmFunctions.start_armin_beeping_from_app(request.json['beep'])
         result = True

@@ -32,7 +32,7 @@ export default {
     getSensorsState({ commit }) {
       return new Promise((resolve, reject) => {
         axios
-          .post("/getSensorsState")
+          .get("/getSensorsState")
           .then((response) => {
             commit("updateSensorState", response.data);
           })

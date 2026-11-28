@@ -2,7 +2,7 @@
   <!------------ Sensor card ----------->
 
   <v-container class="pa-1 mt-n1" fluid style="width: 100%">
-    <v-card color="grey-darken-3" elevation="5" max-width="500" class="pa-0">
+    <v-card color="grey-darken-3" elevation="3" max-width="500" class="pa-0">
       <template v-slot:title>
         <v-spacer class="mt-3"></v-spacer>
         <v-icon icon="mdi mdi-leak" size="30"></v-icon>
@@ -32,13 +32,7 @@
             <text class="text-subtitle-2">{{ sensor.Type }}</text>
           </v-col>
           <v-col>
-            <v-icon
-              v-if="sensor.Type != 'temp'"
-              icon="mdi mdi-circle-medium"
-              size="35"
-              v-bind:color="sensor.sensorData ? 'green-accent-3' : 'grey-darken-1'"
-              class="mt-n1 mb-n1"
-            ></v-icon>
+            <v-icon v-if="sensor.Type != 'temp'" icon="mdi mdi-circle-medium" size="35" v-bind:color="sensor.sensorData ? 'green-accent-3' : 'grey-darken-1'" class="mt-n1 mb-n1"></v-icon>
             <text v-if="sensor.Type == 'temp'" class="text-subtitle-2">{{ sensor.sensorData }}</text>
           </v-col>
         </v-row>
@@ -69,7 +63,7 @@ export default {
   },
 };
 </script>
-<style>
+<style scoped>
 .v-switch__track {
   background-color: #757575;
 }

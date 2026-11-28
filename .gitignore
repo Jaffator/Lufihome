@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+backend/bin/
+backend/lib/
+backend/lib64
+backend/include/
+backend/pyvenv.cfg
+
+# Secrets
+.env
+*.env
+!.env.example
+backend/modules/cipher.txt
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# Logs
+*.log
+logevent.txt
+.logevent.txt
+logerror.txt
+
+# OS / editor
+.DS_Store
+Thumbs.db

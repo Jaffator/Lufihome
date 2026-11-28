@@ -1,5 +1,5 @@
 from modules import query
-from classes import TemperatureSensor
+
 from typing import List
 
 type_temp = ['Tuya', 'DHT22']

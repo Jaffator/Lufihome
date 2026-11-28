@@ -1,0 +1,8 @@
+    if ($host = www.lufihome.cz) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    if ($host = lufihome.cz) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot

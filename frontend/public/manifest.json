@@ -1,0 +1,20 @@
+{
+  "name": "LufiHome",
+  "short_name": "LufiHome",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#42b983",
+  "icons": [
+    {
+      "src": "/img/icons/lufihome_icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/img/icons/lufihome_icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

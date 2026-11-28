@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, jsonify, request
 from modules import query, AlarmFunctions, GarageGate
+from classes import temperature
 from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 import time
@@ -247,8 +248,52 @@ def getUsers():
         item['Pass'] = ""
     return jsonify(result)
 
+@ system.route('/api/getTempData', methods=['GET', 'POST'])
+@ jwt_required()
+def getTempData():
+    try:
+        tempdata = temperature.read_temps()
+        return jsonify(tempdata)
+    except Exception as err:
+        response = jsonify({'msg': 'Error when getting temp data'})
+        response.status_code = 400
+        return response
 
-# @system.route('/checkConnection', methods=['GET', 'POST'])
+@ system.route('/api/getTempSensors', methods=['GET', 'POST'])
+@ jwt_required()
+def getTempSensors():
+    print('gettempsenosr')
+    try:
+        tempSensors = temperature.get_dataStructure_tempSensors()
+        return jsonify(tempSensors)
+    except Exception as err:
+        response = jsonify({'msg': 'Error when getting list of temp sensors'})
+        response.status_code = 400
+        return response
+
+@ system.route('/api/getTempGraph', methods=['GET', 'POST'])
+@ jwt_required()
+def getTempGraph():
+    try:
+        all_chart_data = {}
+        tempsesnors = temperature.get_dataStructure_tempSensors()
+        for sensor in tempsesnors:
+            chart_data = []
+            for data in query.get_temp_record(sensor['temp_id']):
+                chart_data.append({
+                    'x': data['DateTime'].strftime('%Y-%m-%d %H:%M:%S'),  # Formátování data jako text .strftime('%Y-%m-%d %H:%M:%S'),
+                    'y': data['Temperature']  # Hodnota teploty
+                })
+            all_chart_data[sensor['temp_id']] = chart_data
+        return jsonify(all_chart_data)
+    except Exception as err:
+        response = jsonify({'msg': 'Error when getting list of temp sensors'})
+        response.status_code = 400
+        return response
+
+
+
+# @system.route('api/checkConnection', methods=['GET', 'POST'])
 # def checkConnection():
 #     result = True
 #     return jsonify(result)

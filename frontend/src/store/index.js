@@ -1,4 +1,5 @@
 import { createStore } from "vuex";
+import temp from "./modules/temp";
 import alarm from "./modules/alarm";
 import sensors from "./modules/sensors";
 import auth from "./modules/auth";
@@ -12,5 +13,6 @@ export default createStore({
     sensors,
     auth,
     events,
+    temp,
   },
 });

@@ -5,6 +5,7 @@ import time
 from queue import Queue
 from datetime import datetime
 
+
 GPIO.setwarnings(False)
 
 
@@ -12,6 +13,8 @@ def event_alarm_thread():
 
     def start_securing_all_house():
         # check if house is alread secured
+        AlarmFunctions.log_event(
+            f"Event primo z funkce startsecuringallhouse: ")
         allsecured = bool
         areas = query.get_Areas()
         for item in areas:
@@ -43,8 +46,8 @@ def event_alarm_thread():
     def sensor_event_callback(channel):
         GarageGate.gateCheckStatus(channel)
         # ----------------- read and broadcast sensors state -----------------
-        date = datetime.now().strftime(" % H: % M: % S")
-        print(f"----------{channel,date}----------")
+        # date = datetime.now().strftime(" % H: % M: % S")
+        # print(f"----------{channel,date}----------")
         sensors = AlarmFunctions.sensorsGlobal
         for sensor in sensors:
             if sensor['DigitalPin'] == channel:
@@ -73,6 +76,9 @@ def event_alarm_thread():
             sensorID = query.get_sensorID_by_pin(channel)['SensorID']
             # check if it's remote alarm control button
             if query.get_sensor_type_by_pin(channel) == 'remote alarm ON':
+                # TEST o detekci samo spousteni alarmu-------------------------------------------
+                AlarmFunctions.log_event(f"GPIO signal: {channel}")
+                # TEST o detekci samo spousteni alarmu-------------------------------------------
                 start_securing_all_house()
             if query.get_sensor_type_by_pin(channel) == 'remote alarm OFF':
                 AlarmFunctions.unsecure_all_house()
@@ -89,10 +95,15 @@ def event_alarm_thread():
         AlarmFunctions.get_sensors_state()
         AlarmFunctions.alert = False
         AlarmFunctions.arming = False
-        print('---------- Initializing Alarm ----------')
+        clockwise_arrow = "\u21BB"
+        print(f"{clockwise_arrow}"+"  "+"\033[34mInicializing alarm\033[0m")
         GPIO.cleanup()
-        GPIOpins_sensors = query.get_AllSensorsGPIOpin()
         GPIO.setmode(GPIO.BCM)
+        pin = query.get_Outputs('gate')[0]['DigitalPin']
+        print(pin)
+        GPIO.setup(pin, GPIO.OUT, initial=GPIO.HIGH)
+        GPIO.output(pin, GPIO.HIGH)
+        GPIOpins_sensors = query.get_AllSensorsGPIOpin()
         print(GPIOpins_sensors)
         for sensor in GPIOpins_sensors:
             GPIO.setup(sensor['DigitalPin'], GPIO.IN,
@@ -100,7 +111,9 @@ def event_alarm_thread():
         for sensor in GPIOpins_sensors:
             GPIO.add_event_detect(
                 sensor['DigitalPin'], GPIO.BOTH, callback=sensor_event_callback, bouncetime=200)
-        print('---------- Alarm successfully initialized ----------')
+        check_mark = "\033[32m✔️\033[0m"
+        print(f'{check_mark}'+'   ' +
+              '\033[32mAlarm successfully initialized\033[0m')
 
     init_Alarm()
 

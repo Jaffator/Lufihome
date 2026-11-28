@@ -1,7 +1,10 @@
-import database
-
+# import database
+from modules import database
+# import database
 # -------------------------- write query --------------------------
-def write_temp(sensorID: int, temp: float):
+
+
+def write_temp(sensorID, temp):
     database.write_query(
         "INSERT INTO TempLog (SensorID,Temperature) VALUES (%s, %s)", (sensorID, temp))
 
@@ -22,9 +25,10 @@ def update_AreaDefinition(SensorID, AreaID):
     return result
 
 
-def set_newSensor(name, type, pin):
-    database.write_query(
-        "INSERT INTO Sensors (Name,Type,DigitalPin) VALUES (%s, %s, %s)", (name, type, pin))
+def set_newSensor(name, type, pin, deviceID):
+    result = database.write_query(
+        "INSERT INTO Sensors (Name,Type,DigitalPin,DeviceID) VALUES (%s, %s, %s, %s)", (name, type, pin, deviceID))
+    return result
 
 
 def set_newUser(username: str, email: str, pushToken: str, passw, sendmsg: str, accounType: str):
@@ -123,10 +127,18 @@ def set_Nightmode(AreaID):
 
 # -------------------------- read query --------------------------
 
+
 def get_last_temp(sensorID: int):
     result = database.read_query(
         "SELECT * FROM TempLog WHERE SensorID=%s ORDER BY DateTime DESC LIMIT 1;" % sensorID, True)
     return result[0]
+
+
+def get_temp_record(sensorID: int):
+    result = database.read_query(
+        "SELECT * FROM TempLog WHERE SensorID=%s AND DateTime >= NOW() - INTERVAL 12 HOUR;" % sensorID, True)
+    return result
+
 
 def get_Nightmode():
     result = database.read_query(
@@ -253,7 +265,7 @@ def get_LogSensorsGPIOpin():
 
 def get_AllSensorsGPIOpin():
     result = database.read_query(
-        "SELECT DigitalPin FROM Sensors WHERE NOT Type = 'temp'", True)
+        "SELECT DigitalPin FROM Sensors WHERE Type IN ('pir', 'magnet', 'remote alarm ON','remote alarm OFF')", True)
     return result
 
 

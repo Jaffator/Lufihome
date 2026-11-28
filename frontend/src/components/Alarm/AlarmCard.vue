@@ -4,40 +4,31 @@
   <!------------ Alarm card ----------->
   <!-- <v-btn class="mt-4" color="red-darken-1" variant="text" @click="posttest"> post </v-btn> -->
   <!-- <v-btn class="mt-4" color="red-darken-1" variant="text" @click="gettest"> get </v-btn> -->
-  <v-container class="pa-1 mt-n1" fluid style="width: 100%">
-    <v-card :loading="loadingStrip" color="grey-darken-3" elevation="5" max-width="500" class="pa-1">
-      <template v-slot:title>
-        <v-icon
-          class="ml-n1"
-          v-bind:icon="state == 'armed' ? 'mdi-shield-lock' : 'mdi-shield-lock-open'"
-          v-bind:color="state == 'armed' ? 'green-accent-3' : 'red-lighten-1'"
-          size="30"
-        ></v-icon>
-        <span class="text-subtitle-3 ml-2 pa-0">Home Alarm </span>
-      </template>
+  <v-container class="pa-1" fluid>
+    <v-card :loading="loadingStrip" color="grey-darken-3" elevation="1" max-width="500">
       <template v-slot:loader="{ isActive }">
         <v-progress-linear :active="isActive" color="red-lighten-1" height="5" indeterminate></v-progress-linear>
       </template>
-      <template v-slot:append>
-        <!------------ Timer ----------->
-        <v-col>
-          <v-row class="mr-n4">
-            <v-col class="mr-n4"
-              ><Transition><Timer @TimesUp="TimesUp" v-if="startTimer"></Timer> </Transition
-            ></v-col>
-            <!------------ Setting icon ----------->
-            <v-dialog v-model="dialog_setting" fullscreen :scrim="false" transition="dialog-bottom-transition">
-              <template v-show="false" v-slot:activator="{ props }">
-                <v-col><v-btn :disabled="!$store.state.auth.admin" variant="text" v-bind="props" color="grey-darken-1" icon="mdi mdi-cog"></v-btn></v-col>
-              </template>
-              <AlarmSetting @closeSetting="CloseSetting()"></AlarmSetting>
-            </v-dialog>
-          </v-row>
-        </v-col>
-      </template>
+      <div class="d-flex mt-1">
+        <div class="d-flex align-center ml-2">
+          <v-icon v-bind:icon="state == 'armed' ? 'mdi-shield-lock' : 'mdi-shield-lock-open'" v-bind:color="state == 'armed' ? 'green-accent-3' : 'red-lighten-1'" size="30"></v-icon>
+          <span class="text-subtitle-3 ml-1">Home Alarm </span>
+        </div>
+        <div class="d-flex align-center ml-auto">
+          <!------------ Timer ----------->
+          <Transition><Timer @TimesUp="TimesUp" v-if="startTimer"></Timer> </Transition>
+          <v-dialog v-model="dialog_setting" fullscreen :scrim="false" transition="dialog-bottom-transition">
+            <template v-show="false" v-slot:activator="{ props }">
+              <!------------ Setting button ----------->
+              <v-btn :disabled="!$store.state.auth.admin" variant="text" v-bind="props" color="grey-darken-1" icon="mdi mdi-cog"></v-btn>
+            </template>
+            <AlarmSetting @closeSetting="CloseSetting()"></AlarmSetting>
+          </v-dialog>
+        </div>
+      </div>
 
       <!------------ Arm/Disarm alarm ------------>
-      <v-container class="pa-0 mt-n3">
+      <v-container class="pa-0 mb-3">
         <v-col>
           <v-row justify="center">
             <v-dialog v-model="dialog" persistent width="auto">
@@ -59,75 +50,64 @@
 
         <!------------ All House ----------->
         <v-col>
-          <v-container class="pa-1">
-            <v-row class="align-center mb-n11">
+          <div class="d-flex mt-n4 mb-n7">
+            <div class="d-flex align-items-center">
+              <text class="text-body-2">All House</text>
+            </div>
+            <div class="d-flex align-center ml-auto">
+              <v-icon class="mr-2" icon="mdi mdi-home" v-bind:color="HouseAll_switch ? 'green-accent-3' : 'grey-darken-1'" size="20"></v-icon>
+              <v-switch :disabled="disabledSwitch" color="green-accent-3" v-model="HouseAll_switch" @change="this.$store.commit('alarm/HouseAll', HouseAll_switch)" hide-details></v-switch>
+            </div>
+          </div>
+          <div class="d-flex mb-n2">
+            <div class="d-flex align-items-center">
+              <text class="text-body-2">Nightmode</text>
+            </div>
+            <div class="d-flex align-center ml-auto">
+              <v-icon class="mr-2" icon="mdi mdi-weather-night" v-bind:color="Nightmode_switch ? 'light-blue-accent-3' : 'grey-darken-1'" size="20"></v-icon>
+              <v-switch :disabled="disabledSwitch" color="green-accent-3" v-model="Nightmode_switch" @change="this.$store.dispatch('alarm/getNightmode', Nightmode_switch)" hide-details></v-switch>
+            </div>
+          </div>
+
+          <!-- <v-container class="pa-0">
+            <v-row class="align-center mb-n12">
               <v-col>
-                <text class="text-subtitle-1">All House</text>
+                <text class="text-body-2">All House</text>
               </v-col>
               <v-col cols="5" class="text-right mr-1">
-                <v-icon icon="mdi mdi-home" v-bind:color="HouseAll_switch ? 'green-accent-3' : 'grey-darken-1'" class="mr-3 mb-1"></v-icon>
+                <v-icon icon="mdi mdi-home" v-bind:color="HouseAll_switch ? 'green-accent-3' : 'grey-darken-1'" size="20" class="mr-3 mb-1"></v-icon>
               </v-col>
               <v-col cols="1" class="mr-6 pa-1">
-                <v-switch
-                  :disabled="disabledSwitch"
-                  class="mr-n15"
-                  color="green-accent-3"
-                  v-model="HouseAll_switch"
-                  @change="this.$store.commit('alarm/HouseAll', HouseAll_switch)"
-                  hide-details
-                ></v-switch>
+                <v-switch :disabled="disabledSwitch" class="mr-n15" color="green-accent-3" v-model="HouseAll_switch" @change="this.$store.commit('alarm/HouseAll', HouseAll_switch)" hide-details></v-switch>
               </v-col>
             </v-row>
             <v-row class="align-center">
               <v-col>
-                <text class="text-subtitle-1">Nightmode</text>
+                <text class="text-body-2">Nightmode</text>
               </v-col>
               <v-col cols="5" class="text-right mr-1">
-                <v-icon icon="mdi mdi-weather-night" v-bind:color="Nightmode_switch ? 'light-blue-accent-3' : 'grey-darken-1'" class="mr-3 mb-1"></v-icon>
+                <v-icon icon="mdi mdi-weather-night" v-bind:color="Nightmode_switch ? 'light-blue-accent-3' : 'grey-darken-1'" size="20" class="mr-3 mb-1"></v-icon>
               </v-col>
               <v-col cols="1" class="mr-6 pa-1">
-                <v-switch
-                  :disabled="disabledSwitch"
-                  class="mr-n15"
-                  color="green-accent-3"
-                  v-model="Nightmode_switch"
-                  @change="this.$store.dispatch('alarm/getNightmode', Nightmode_switch)"
-                  hide-details
-                ></v-switch>
+                <v-switch :disabled="disabledSwitch" class="mr-n15" color="green-accent-3" v-model="Nightmode_switch" @change="this.$store.dispatch('alarm/getNightmode', Nightmode_switch)" hide-details></v-switch>
               </v-col>
             </v-row>
-          </v-container>
+          </v-container> -->
           <!------------ Areas section ----------->
-          <v-row v-for="(area, index) in areaData" :key="area.AreaID" cols="12" sm="4">
-            <v-container class="pa-1">
-              <v-col>
-                <v-row class="align-center mb-n15">
-                  <v-col>
-                    <text class="text-subtitle-1">{{ area.AreaName }}</text>
-                  </v-col>
-                  <v-col class="text-right">
-                    <v-icon v-bind:color="area.Status == 'alert' ? 'red-lighten-1' : area.Status == 'secured' ? 'green-lighten-1' : 'grey-darken-1'" class="mb-1 mr-1">
-                      {{ area.Status == "alert" ? "mdi-alert-circle" : area.Status == "secured" ? "mdi-check-circle" : "mdi-close-circle" }}</v-icon
-                    >
-                    <text :style="area.Status == 'alert' ? { color: '#EF5350' } : area.Status == 'secured' ? { color: '#66BB6A' } : { color: '#757575' }">{{ area.Status }}</text>
-                  </v-col>
-                  <v-col cols="1" class="mr-6 pa-1">
-                    <v-switch
-                      :disabled="disabledSwitch"
-                      class="mr-n15"
-                      color="green-accent-3"
-                      @click="$store.commit('alarm/changeAreaStatus', index)"
-                      :model-value="area.Switch == true"
-                      hide-details
-                    ></v-switch>
-                  </v-col>
-                </v-row>
-              </v-col>
-            </v-container>
-          </v-row>
+          <div v-for="(area, index) in areaData" :key="area.AreaID" cols="12" sm="4">
+            <div class="d-flex mb-n7">
+              <div class="d-flex align-items-center">
+                <text class="text-body-2">{{ area.AreaName }}</text>
+              </div>
+              <div class="d-flex align-center ml-auto">
+                <v-icon class="mr-1" size="20" v-bind:color="area.Status == 'alert' ? 'red-lighten-1' : area.Status == 'secured' ? 'green-lighten-1' : 'grey-darken-1'"> {{ area.Status == "alert" ? "mdi-alert-circle" : area.Status == "secured" ? "mdi-check-circle" : "mdi-close-circle" }}</v-icon>
+                <text class="text-body-2 mr-2" :style="area.Status == 'alert' ? { color: '#EF5350' } : area.Status == 'secured' ? { color: '#66BB6A' } : { color: '#757575' }">{{ area.Status }}</text>
+                <v-switch :disabled="disabledSwitch" color="green-accent-3" @click="$store.commit('alarm/changeAreaStatus', index)" :model-value="area.Switch == true" hide-details></v-switch>
+              </div>
+            </div>
+          </div>
         </v-col>
       </v-container>
-      <v-container> </v-container>
     </v-card>
   </v-container>
 
@@ -458,6 +438,13 @@ export default {
 };
 </script>
 <style>
+.text-custom {
+  font-size: 12px;
+}
+.custom-title {
+  margin-top: -10px; /* Posune titulek nahoru o 10px */
+}
+
 .v-switch__track {
   background-color: #757575;
 }

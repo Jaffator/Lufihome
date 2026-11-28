@@ -10,6 +10,7 @@ from flask_jwt_extended import jwt_required
 from flask_jwt_extended import JWTManager
 from flask_jwt_extended import set_access_cookies
 from flask_jwt_extended import unset_jwt_cookies
+from flask_jwt_extended import get_csrf_token
 from datetime import datetime
 from datetime import timedelta
 from datetime import timezone
@@ -33,7 +34,6 @@ def login():
     data = request.json
     password = data['password']
     username = data['username']
-    print(password, username)
     auth_result = authenticate(username, password)
     if auth_result == False:
         response = jsonify({"msg": "login not successful"})
@@ -42,6 +42,16 @@ def login():
     response = jsonify({'username': username, 'role': role})
     access_token = create_access_token(identity=username)
     set_access_cookies(response, access_token)
+    response.set_cookie(
+        "csrf_access_token",
+        value=get_csrf_token(access_token),
+        httponly=False,
+        secure=True,
+        samesite="None",
+        path="/",
+        domain=".lufihome.cz"  # ← přidej tohle explicitně
+    )
+
     print('user logged in!')
     return response, 201
 

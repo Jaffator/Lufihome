@@ -1,7 +1,7 @@
 
 from gevent import monkey  # nopep8
 monkey.patch_all()  # nopep8
-from backend.modules import LoopAlarmEvent, LoopAlarmSireneSound
+from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature
 from web import create_app, SocketIO_events
 import time
 import RPi.GPIO as GPIO
@@ -9,13 +9,18 @@ from flask_restful import Api, Resource
 from flask_cors import CORS
 from threading import Thread
 from flask import jsonify
-from backend.modules import LoopAlarmArmBeep
+from modules import LoopAlarmArmBeep
 
 # @werkzeug.serving.run_with_reloader
 # def runServer():
 #     ws = WSGIServer(("192.168.0.107", 5000), app)
 #     ws.serve_forever()
 # runServer()
+
+def start_thread4():
+    t4 = Thread(target=LoopReadTemperature.read_temp)
+    t4.daemon = True
+    t4.start()
 
 
 def start_thread3():
@@ -43,3 +48,4 @@ app = create_app()
 start_thread1()
 start_thread2()
 start_thread3()
+start_thread4()
