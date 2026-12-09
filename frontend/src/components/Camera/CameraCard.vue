@@ -3,8 +3,9 @@
   <v-container v-if="list.length" class="pa-1 mt-0 mb-1" fluid style="width: 100%">
     <v-card color="grey-darken-3" elevation="1" max-width="500" class="pa-0">
       <template v-slot:title>
-        <v-icon class="ml-n1 mt-n2" icon="mdi-cctv" size="28"></v-icon>
-        <span class="text-subtitle-1 ml-2">Kamery</span>
+        <!-- same size as the other cards' titles; the cctv glyph sits high, so it moves up less -->
+        <v-icon class="ml-n1 mt-n1" icon="mdi-cctv" size="30"></v-icon>
+        <span class="ml-2">Kamery</span>
       </template>
       <div class="px-3 pb-3">
         <v-window v-model="index" :touch="list.length > 1">
