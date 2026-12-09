@@ -1,7 +1,7 @@
 
 from gevent import monkey  # nopep8
 monkey.patch_all()  # nopep8
-from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature, cameras, camera_alarm
+from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature, cameras, camera_alarm, camera_motion
 from web import create_app, SocketIO_events
 import time
 import RPi.GPIO as GPIO
@@ -49,6 +49,13 @@ def start_thread6():
     t6.start()
 
 
+def start_thread7():
+    # camera motion (ONVIF) as alarm, camera offline warnings
+    t7 = Thread(target=camera_motion.motion_loop)
+    t7.daemon = True
+    t7.start()
+
+
 def start_thread1():
     t1 = Thread(target=LoopAlarmEvent.event_alarm_thread)
     t1.daemon = True
@@ -65,3 +72,4 @@ start_thread3()
 start_thread4()
 start_thread5()
 start_thread6()
+start_thread7()

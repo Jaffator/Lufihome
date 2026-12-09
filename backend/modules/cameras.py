@@ -228,6 +228,7 @@ def dashboard_list():
     """Cameras for the carousel; online = RTSP port answers (checked in parallel).
 
     offlineSince: when this process first saw the camera offline (ISO time).
+    lastMotion: the last motion the camera reported (ISO time, issue #17).
     """
     cams = query.get_Cameras()
     online = Pool(8).map(lambda c: rtsp_probe.is_reachable(c['Host']), cams) if cams else []
@@ -239,5 +240,6 @@ def dashboard_list():
             _offline_since.setdefault(c['CameraID'], datetime.now().isoformat(timespec='seconds'))
         result.append({'CameraID': c['CameraID'], 'Name': c['Name'],
                        'StreamID': c['StreamID'] or stream_id(c['CameraID']), 'online': bool(up),
-                       'offlineSince': _offline_since.get(c['CameraID'])})
+                       'offlineSince': _offline_since.get(c['CameraID']),
+                       'lastMotion': c['LastMotion'].isoformat(timespec='seconds') if c.get('LastMotion') else None})
     return result

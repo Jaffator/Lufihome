@@ -1,5 +1,5 @@
 <template>
-  <!-- Under the picture (variant A from #9): hlídá / nehlídá (+ ručně) and the manual switch (#16) -->
+  <!-- Under the picture (variant A from #9): hlídá / nehlídá (+ ručně), the manual switch (#16), last motion (#17) -->
   <div class="d-flex align-center pt-2">
     <div class="d-flex flex-wrap ga-1 align-center">
       <v-chip
@@ -27,17 +27,26 @@
     ></v-switch>
   </div>
   <div v-if="camera.manual" class="text-caption text-grey">Ručně přepnuto — platí do dalšího zastřežení nebo odstřežení zóny.</div>
+  <div class="text-caption text-grey d-flex align-center ga-1">
+    <v-icon size="x-small" icon="mdi-motion-sensor"></v-icon>{{ motionText }}
+  </div>
 </template>
 
 <script>
 import axios from "axios";
+import { lastMotionText } from "./lastMotion.mjs";
 
 export default {
   props: {
-    camera: { type: Object, required: true }, // {CameraID, online, guarding, manual, guardFailed}
+    camera: { type: Object, required: true }, // {CameraID, online, guarding, manual, guardFailed, lastMotion}
   },
   data() {
     return { saving: false };
+  },
+  computed: {
+    motionText() {
+      return lastMotionText(this.camera.lastMotion);
+    },
   },
   methods: {
     async toggle(guard) {

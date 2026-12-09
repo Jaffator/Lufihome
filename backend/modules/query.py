@@ -459,6 +459,12 @@ def set_Camera_ManualOverride(cameraID, value):
         "UPDATE Cameras SET ManualOverride = %s WHERE CameraID = %s", (value, cameraID))
 
 
+def set_Camera_LastMotion(cameraID, when):
+    """Last motion the camera reported (issue #17)."""
+    database.write_query(
+        "UPDATE Cameras SET LastMotion = %s WHERE CameraID = %s", (when, cameraID))
+
+
 def insert_CameraLog(cameraID, userName, action):
     database.write_query(
         """INSERT INTO CameraLog (CameraID, CameraName, UserName, Action, TimeStamp)

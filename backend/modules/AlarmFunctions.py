@@ -33,7 +33,8 @@ def get_sensors_state():
             GPIO.setup(sensor['DigitalPin'], GPIO.IN,pull_up_down=GPIO.PUD_UP)
     for sensor in sensors:
         if sensor['DigitalPin'] is None:
-            # virtual sensor (camera motion): no GPIO, idle until slice #17
+            # virtual sensor (camera motion): no GPIO; its motion comes
+            # through camera_motion, which alerts via LoopAlarmEvent.alert
             state = False
         elif GPIO.input(sensor['DigitalPin']) == 1:
             state = False

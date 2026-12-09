@@ -66,7 +66,7 @@ def _insert_camera(name, host, username, password, sensorID):
     cid = _new_id()
     DB['cameras'][cid] = {'CameraID': cid, 'Name': name, 'Host': host, 'Username': username,
                           'Password': password, 'StreamID': 'cam%d' % cid, 'SensorID': sensorID,
-                          'ManualOverride': None}
+                          'ManualOverride': None, 'LastMotion': None}
     return cid
 
 
@@ -104,6 +104,7 @@ _query.get_Areas = lambda: [dict(a) for a in DB['areas'].values()]
 _query.update_Areas = lambda aid, name, switch, status: DB['areas'][int(aid)].update(
     AreaName=name, Switch=switch, Status=status)
 _query.set_Camera_ManualOverride = lambda cid, value: DB['cameras'][int(cid)].update(ManualOverride=value)
+_query.set_Camera_LastMotion = lambda cid, when: DB['cameras'][int(cid)].update(LastMotion=when)
 _query.insert_CameraLog = lambda cid, user, action: DB['camera_log'].append((cid, user, action))
 
 _modules = types.ModuleType('modules')
@@ -194,7 +195,7 @@ class CamerasApiTest(CamerasApiBase):
                          'rtsp://tapo:p%40ss%2Fw%3Ard@192.168.0.50:554/stream1')
         r = self.get('/api/cameras')
         self.assertEqual(r.get_json(), [{'CameraID': cid, 'Name': 'Garáž', 'StreamID': stream,
-                                         'online': True, 'offlineSince': None,
+                                         'online': True, 'offlineSince': None, 'lastMotion': None,
                                          'guarding': False, 'manual': False, 'guardFailed': False}])
         SocketIO_events.broadcast_cameras.assert_called()
 

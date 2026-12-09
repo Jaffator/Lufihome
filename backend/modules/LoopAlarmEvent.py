@@ -9,6 +9,24 @@ from datetime import datetime
 GPIO.setwarnings(False)
 
 
+def alert(sensorID, areaID):
+    """Alarm in a zone: siren, notification, alarm log.
+
+    By SensorID, not by pin: camera motion sensors (modules/camera_motion)
+    have no GPIO pin and call this from their own thread.
+    """
+    AlarmFunctions.alert = True
+    areaName = query.get_AreaName_byID(areaID)[0]['AreaName']
+    sensorName = query.get_sensor_name_by_id(sensorID)
+    Notification.send_notification(
+        'all', Notification.alert, f'Area: {areaName} \nSensor: {sensorName} \n{time.ctime()}')
+    query.set_Actual_areaStatus(areaID, 'alert')
+    query.set_Alert_Log(sensorID, areaID)
+    AlarmFunctions.set_unread_msg('alarm', True)
+    SocketIO_events.broadcast_updatedAlarmEvent()
+    SocketIO_events.broadcast_updatedAreas()
+
+
 def event_alarm_thread():
 
     def start_securing_all_house():
@@ -30,19 +48,6 @@ def event_alarm_thread():
             print('----- Already secured  -----')
             AlarmFunctions.arming = False
             AlarmFunctions.confirmBeep('armed')
-
-    def __alert(sensorID, areaID):
-        # by SensorID: camera motion sensors (slice #17) have no GPIO pin
-        AlarmFunctions.alert = True
-        areaName = query.get_AreaName_byID(areaID)[0]['AreaName']
-        sensorName = query.get_sensor_name_by_id(sensorID)
-        Notification.send_notification(
-            'all', Notification.alert, f'Area: {areaName} \nSensor: {sensorName} \n{time.ctime()}')
-        query.set_Actual_areaStatus(areaID, 'alert')
-        query.set_Alert_Log(sensorID, areaID)
-        AlarmFunctions.set_unread_msg('alarm', True)
-        SocketIO_events.broadcast_updatedAlarmEvent()
-        SocketIO_events.broadcast_updatedAreas()
 
     def sensor_event_callback(channel):
         GarageGate.gateCheckStatus(channel)
@@ -68,7 +73,7 @@ def event_alarm_thread():
                     # if area with event sensor secured that raise ALARM
                     if query.get_AreaStatus_byID(areaDef['AreaID'])[0][0] == 'secured':
                         # trigger alarm
-                        __alert(sensorID, areaDef['AreaID'])
+                        alert(sensorID, areaDef['AreaID'])
                         break
 
         # ----------------- check PIR sensors -----------------
@@ -88,7 +93,7 @@ def event_alarm_thread():
                     # if area with event sensor secured that raise ALARM
                     if query.get_AreaStatus_byID(areaDef['AreaID'])[0][0] == 'secured':
                         # trigger alarm
-                        __alert(sensorID, areaDef['AreaID'])
+                        alert(sensorID, areaDef['AreaID'])
                         break
 
     def init_Alarm():
