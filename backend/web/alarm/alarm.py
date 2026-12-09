@@ -325,7 +325,7 @@ def updateAreas():
     try:
         before = camera_alarm.area_statuses()
     except Exception:
-        before = {}
+        before = None  # unknown: keep the cameras' manual switches
     for key in range(len(areas)):
         if areas[key]['Switch'] == True:
             status = 'secured'

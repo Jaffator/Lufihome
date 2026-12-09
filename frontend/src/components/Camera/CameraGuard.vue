@@ -17,7 +17,6 @@
     <v-spacer></v-spacer>
     <v-switch
       :model-value="camera.guarding"
-      :disabled="!camera.online"
       :loading="saving"
       color="amber"
       density="compact"

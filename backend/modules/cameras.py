@@ -142,7 +142,8 @@ def _sensor_name(name):
     return f'{name} – pohyb'
 
 
-def _get(cameraID):
+def get_camera(cameraID):
+    """The camera row; raises CameraError when there is none."""
     try:
         camera = query.get_Camera(int(cameraID))
     except (TypeError, ValueError):
@@ -165,7 +166,7 @@ def add_camera(data):
 
 
 def update_camera(data):
-    camera = _get(data.get('CameraID'))
+    camera = get_camera(data.get('CameraID'))
     name, host, user, password, areaIDs = _clean(data, camera)
     query.update_Camera(camera['CameraID'], name, host, encrypt(user), encrypt(password))
     query.update_Sensor_Name(camera['SensorID'], _sensor_name(name))
@@ -173,7 +174,7 @@ def update_camera(data):
 
 
 def delete_camera(cameraID):
-    camera = _get(cameraID)
+    camera = get_camera(cameraID)
     query.set_Sensor_Areas(camera['SensorID'], [])
     query.delete_Camera(camera['CameraID'])
     query.delete_Sensor(camera['SensorID'])
@@ -188,7 +189,7 @@ def is_camera_sensor(sensorID):
 
 def test_connection(data):
     """Connection test from Setting; a saved camera may leave the password empty."""
-    existing = _get(data['CameraID']) if data.get('CameraID') else None
+    existing = get_camera(data['CameraID']) if data.get('CameraID') else None
     _, host, user, password, _ = _clean(dict(data, Name=data.get('Name') or 'test'), existing)
     result = rtsp_probe.probe(host, user, password)
     return {'result': result, 'ok': result == 'ok', 'msg': PROBE_MESSAGES[result]}

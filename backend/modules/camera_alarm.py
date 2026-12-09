@@ -62,10 +62,11 @@ def zones_changed(before):
     """Call after zones changed status; before = area_statuses() taken earlier.
 
     Securing or unsecuring a zone resets the manual switch of its cameras.
+    before=None (snapshot failed): keep every switch, only resync.
     Never raises: arming must not fail because of a camera.
     """
     try:
-        after = area_statuses()
+        after = area_statuses() if before is not None else {}
         flipped = {a for a in after if (before.get(a) in GUARDED) != (after[a] in GUARDED)}
         if flipped:
             for camera in query.get_Cameras():
@@ -83,7 +84,7 @@ def set_manual(cameraID, guard, userName):
     """Manual switch hlídá / nehlídá. Raises cameras.CameraError on bad input."""
     if not isinstance(guard, bool):
         raise cameras.CameraError('Neplatný stav přepínače.')
-    camera = cameras._get(cameraID)
+    camera = cameras.get_camera(cameraID)
     query.set_Camera_ManualOverride(camera['CameraID'], 1 if guard else 0)
     query.insert_CameraLog(camera['CameraID'], userName, 'on' if guard else 'off')
     print(f"Camera {camera['Name']}: guarding switched {'on' if guard else 'off'} by {userName}")
@@ -174,7 +175,7 @@ def alarm_loop():
     while True:
         try:
             reconcile()
-        except Exception as err:  # never let the thread die
+        except BaseException as err:  # never let the thread die (gevent.Timeout too)
             print(f'Camera alarm loop error: {err!r}')
         _wake.wait(RESYNC_SECONDS)
         _wake.clear()
@@ -186,7 +187,11 @@ def _run(fn):
     if _pool is None:
         from gevent.threadpool import ThreadPool
         _pool = ThreadPool(1)
-    return _pool.spawn(fn).get(timeout=CALL_TIMEOUT)
+    from gevent import Timeout
+    try:
+        return _pool.spawn(fn).get(timeout=CALL_TIMEOUT)
+    except Timeout:  # a BaseException: would kill the worker if let through
+        raise TimeoutError(f'camera did not answer in {CALL_TIMEOUT} s')
 
 
 # ---------------- pytapo ----------------
@@ -257,8 +262,16 @@ class TapoController:
         tapo.setAlarm(True, **options)
 
     def disarm(self):
+        """Silence the siren first; try every step even if one fails."""
         tapo = self.tapo
-        tapo.setAlarm(False, soundEnabled=True, lightEnabled=False)
-        tapo.stopManualAlarm()
-        tapo.setMotionDetection(False)
-        tapo.setPersonDetection(False)
+        errors = []
+        for step in (tapo.stopManualAlarm,
+                     lambda: tapo.setAlarm(False, soundEnabled=True, lightEnabled=False),
+                     lambda: tapo.setMotionDetection(False),
+                     lambda: tapo.setPersonDetection(False)):
+            try:
+                step()
+            except Exception as err:
+                errors.append(err)
+        if errors:
+            raise errors[0]

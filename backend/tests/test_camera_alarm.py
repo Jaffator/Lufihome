@@ -205,6 +205,13 @@ class CameraAlarmTest(CamerasApiBase):
         self.assertEqual(self.calls, [])
         self.assertTrue(self.state(cid)['guardFailed'])
 
+    def test_unknown_snapshot_keeps_manual_switches(self):
+        cid = self.add()
+        self.guard(cid, False)
+        DB['areas'][3]['Status'] = 'secured'
+        camera_alarm.zones_changed(None)
+        self.assertEqual(DB['cameras'][cid]['ManualOverride'], 0)
+
     def test_zone_hook_survives_db_error(self):
         with mock.patch.object(camera_alarm.query, 'get_Areas', side_effect=RuntimeError('db')):
             camera_alarm.zones_changed({3: 'unsecured'})  # does not raise
@@ -246,6 +253,21 @@ class TapoControllerTest(unittest.TestCase):
         self.assertIn(('setPersonDetection', (False,), {}), tapo.calls)
         self.assertEqual([c[1] for c in tapo.calls if c[0] == 'setAlarm'], [(False,)])
         self.assertIn('stopManualAlarm', [c[0] for c in tapo.calls])
+
+    def test_disarm_silences_the_siren_even_if_another_step_fails(self):
+        tapo = FakeTapo(self.CONFIG)
+        tapo.setAlarm = mock.Mock(side_effect=ConnectionError('x'))
+        with self.assertRaises(ConnectionError):
+            camera_alarm.TapoController(lambda: tapo).disarm()
+        names = [c[0] for c in tapo.calls]
+        self.assertEqual(names[0], 'stopManualAlarm')
+        self.assertIn('setMotionDetection', names)
+
+    def test_hung_camera_becomes_an_ordinary_error(self):
+        import time
+        with mock.patch.object(camera_alarm, 'CALL_TIMEOUT', 0.05):
+            with self.assertRaises(TimeoutError):
+                camera_alarm._run(lambda: time.sleep(0.5))
 
     def test_max_duration(self):
         self.assertEqual(camera_alarm.max_alarm_duration(self.CONFIG), 30)
