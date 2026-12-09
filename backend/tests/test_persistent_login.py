@@ -7,6 +7,7 @@ import os
 import sys
 import types
 import unittest
+from datetime import timedelta
 from unittest import mock
 
 from werkzeug.security import generate_password_hash
@@ -145,6 +146,17 @@ class PersistentLoginTest(unittest.TestCase):
         self._login()
         del USERS['jarda']
         self.assertEqual(self._checktoken().status_code, 401)
+
+    def test_checktoken_accepts_slid_access_token(self):
+        # blueprints renew an access token that expires within 30 minutes
+        sys.modules['modules.GarageGate'].refresh_gate_state = lambda: {}
+        self.app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(minutes=10)
+        self._login()
+        before = self._cookie('access_token_cookie')
+        r = self.client.get('/api/getGateState', base_url='https://' + HOST)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotEqual(self._cookie('access_token_cookie'), before)
+        self.assertEqual(self._checktoken().status_code, 200)
 
     def test_checktoken_accepts_refreshed_access_token(self):
         self._login()

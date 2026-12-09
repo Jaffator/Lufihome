@@ -24,5 +24,6 @@ log:
 # go2rtc turns it into FLAC for MSE by itself, no ffmpeg needed
 # (ffmpeg 4.3 on Raspbian 11 is too old for go2rtc's ffmpeg: sources).
 # The camera is hard-coded for now; it moves to the DB in the next slice.
+# A new stream name must also be allowed in deploy/nginx/camera-maps.conf.
 streams:
   garage: rtsp://${CAMERA_GARAGE_USER}:${CAMERA_GARAGE_PASS}@${CAMERA_GARAGE_HOST}:554/stream1

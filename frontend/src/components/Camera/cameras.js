@@ -1,6 +1,7 @@
 import axios from "axios";
 
-// Hard-coded for now: must match the stream names in deploy/go2rtc/go2rtc.yaml.
+// Hard-coded for now: must match the stream names in deploy/go2rtc/go2rtc.yaml
+// and the allowed ?src= values in deploy/nginx/camera-maps.conf.
 // Cameras move to the database in the next slice (#15).
 export const cameras = [{ id: "garage", name: "Garáž" }];
 

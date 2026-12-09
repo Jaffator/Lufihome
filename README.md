@@ -204,7 +204,7 @@ Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, M
    ```
    The API and Socket.IO URLs are set in `src/axios.js`, `src/api.js` and `src/socket.js`.
 4. Serve `frontend/dist` and proxy `/api` and `/socket.io` to the backend with nginx, behind HTTPS.
-5. **Camera** (optional): install go2rtc as a service with `deploy/go2rtc/` (camera credentials go to `/etc/go2rtc/go2rtc.env`, mode 600), add `deploy/nginx/camera-origin-map.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands.
+5. **Camera** (optional): install go2rtc as a service with `deploy/go2rtc/` (camera credentials go to `/etc/go2rtc/go2rtc.env`, mode 600), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands.
 
 The database schema is not part of the repository yet; the tables above describe what the code expects.
 

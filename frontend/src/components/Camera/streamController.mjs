@@ -13,22 +13,23 @@ export function createStreamController({ checkToken, openStream, onState, setTim
   let timer = null;
   let autoRetried = false;
 
-  function teardown() {
-    generation++;
-    clearTimer(timer);
-    timer = null;
+  function closeStream() {
     if (stream) {
       stream.close();
       stream = null;
     }
   }
 
+  function teardown() {
+    generation++;
+    clearTimer(timer);
+    timer = null;
+    closeStream();
+  }
+
   function fail(gen) {
     if (gen !== generation) return;
-    if (stream) {
-      stream.close();
-      stream = null;
-    }
+    closeStream();
     if (autoRetried) {
       onState("error");
       return;

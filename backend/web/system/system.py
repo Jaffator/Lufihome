@@ -29,7 +29,9 @@ def refresh_expiring_jwts(response):
         now = datetime.now(timezone.utc)
         target_timestamp = datetime.timestamp(now + timedelta(minutes=30))
         if target_timestamp > exp_timestamp:
-            access_token = create_access_token(identity=get_jwt_identity())
+            # keep the TokenVersion claim, or checktoken refuses the new token
+            access_token = create_access_token(
+                identity=get_jwt_identity(), additional_claims={'tv': get_jwt().get('tv')})
             set_access_cookies(response, access_token)
         return response
     except (RuntimeError, KeyError):

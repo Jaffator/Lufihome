@@ -69,8 +69,7 @@ export default {
     },
     toggleSound() {
       const video = this.$refs.video;
-      video.muted = !video.muted;
-      this.muted = video.muted;
+      video.muted = !video.muted; // @volumechange updates this.muted
       if (!video.muted && video.paused) video.play().catch(() => {});
     },
     fullscreen() {
