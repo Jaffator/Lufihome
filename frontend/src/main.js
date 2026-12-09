@@ -5,6 +5,7 @@ import vuetify from "./plugins/vuetify";
 import { loadFonts } from "./plugins/webfontloader";
 import store from "./store/index";
 import "./axios";
+import "./prototype/mockBackend"; // PROTOTYPE — throwaway (Wayfinder #9)
 import './registerServiceWorker'
 
 createApp(App).use(store).use(router).use(vuetify).mount("#app");
