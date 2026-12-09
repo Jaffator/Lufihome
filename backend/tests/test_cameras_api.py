@@ -180,7 +180,8 @@ class CamerasApiTest(unittest.TestCase):
         self.assertEqual(self.registry.streams[stream],
                          'rtsp://tapo:p%40ss%2Fw%3Ard@192.168.0.50:554/stream1')
         r = self.get('/api/cameras')
-        self.assertEqual(r.get_json(), [{'CameraID': cid, 'Name': 'Garáž', 'StreamID': stream, 'online': True}])
+        self.assertEqual(r.get_json(), [{'CameraID': cid, 'Name': 'Garáž', 'StreamID': stream,
+                                         'online': True, 'offlineSince': None}])
         SocketIO_events.broadcast_cameras.assert_called()
 
     def test_added_camera_gets_a_motion_sensor_in_its_zones(self):
@@ -259,8 +260,19 @@ class CamerasApiTest(unittest.TestCase):
         a = self.add()
         b = self.add(Name='Dvůr', Host='192.168.0.51')
         cameras.rtsp_probe.is_reachable.side_effect = lambda host, *a, **k: host != '192.168.0.51'
-        listed = {c['CameraID']: c['online'] for c in self.get('/api/cameras').get_json()}
-        self.assertEqual(listed, {a: True, b: False})
+        listed = {c['CameraID']: c for c in self.get('/api/cameras').get_json()}
+        self.assertEqual({k: c['online'] for k, c in listed.items()}, {a: True, b: False})
+        self.assertIsNone(listed[a]['offlineSince'])
+        since = listed[b]['offlineSince']
+        self.assertTrue(since)
+        # still offline: the time it went offline stays
+        again = {c['CameraID']: c for c in self.get('/api/cameras').get_json()}
+        self.assertEqual(again[b]['offlineSince'], since)
+
+    def test_account_with_quotes_or_newlines_is_refused(self):
+        for user in ('a"b', 'a\r\nX-Evil: 1'):
+            r = self.post('/api/cameras/new', dict(CAMERA, User=user))
+            self.assertEqual(r.status_code, 400, user)
 
     # ---------------- connection test ----------------
     def test_connection_test_reports_result(self):

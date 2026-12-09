@@ -10,6 +10,7 @@ import os
 import re
 import threading
 import time
+from datetime import datetime
 from urllib.parse import quote
 
 from gevent.pool import Pool
@@ -26,6 +27,9 @@ _sync_lock = threading.Lock()
 _wake = threading.Event()
 
 _HOST = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})$')
+# no quotes or control characters: the account goes into RTSP headers
+_ACCOUNT = re.compile(r'^[^"\x00-\x1f\x7f]{1,128}$')
+_offline_since = {}  # CameraID -> ISO time it was first seen offline
 
 PROBE_MESSAGES = {
     'ok': 'Připojení ke kameře funguje.',
@@ -66,7 +70,7 @@ def rtsp_url(host, user, password):
 
 
 def wanted_streams():
-    return {stream_id(c['CameraID']): rtsp_url(c['Host'], decrypt(c['Username']), decrypt(c['Password']))
+    return {c['StreamID'] or stream_id(c['CameraID']): rtsp_url(c['Host'], decrypt(c['Username']), decrypt(c['Password']))
             for c in query.get_Cameras()}
 
 
@@ -119,10 +123,12 @@ def _clean(data, existing=None):
         raise CameraError('Zadejte název kamery (nejvýše 50 znaků).')
     if not _HOST.match(host):
         raise CameraError('Zadejte adresu kamery bez http:// a portu, např. 192.168.0.50.')
-    if not user:
-        raise CameraError('Zadejte jméno účtu kamery.')
+    if not _ACCOUNT.match(user):
+        raise CameraError('Zadejte jméno účtu kamery (bez uvozovek).')
     if not password and existing is None:
         raise CameraError('Zadejte heslo účtu kamery.')
+    if password and not _ACCOUNT.match(password):
+        raise CameraError('Heslo účtu kamery nesmí obsahovat uvozovky.')
     try:
         areaIDs = sorted({int(a) for a in data.get('AreaIDs') or []})
     except (TypeError, ValueError):
@@ -149,7 +155,11 @@ def _get(cameraID):
 def add_camera(data):
     name, host, user, password, areaIDs = _clean(data)
     sensorID = query.insert_virtual_Sensor(_sensor_name(name), SENSOR_TYPE)
-    cameraID = query.insert_Camera(name, host, encrypt(user), encrypt(password), sensorID)
+    try:
+        cameraID = query.insert_Camera(name, host, encrypt(user), encrypt(password), sensorID)
+    except Exception:
+        query.delete_Sensor(sensorID)  # no orphan motion sensor
+        raise
     query.set_Sensor_Areas(sensorID, areaIDs)
     return cameraID
 
@@ -184,11 +194,18 @@ def test_connection(data):
     return {'result': result, 'ok': result == 'ok', 'msg': PROBE_MESSAGES[result]}
 
 
+def _user_or_empty(token):
+    try:
+        return decrypt(token)
+    except Exception:  # FERNET_KEY changed: show empty, the user re-enters it
+        return ''
+
+
 def setting_list():
     result = []
     for c in query.get_Cameras():
         result.append({'CameraID': c['CameraID'], 'Name': c['Name'], 'Host': c['Host'],
-                       'User': decrypt(c['Username']), 'StreamID': stream_id(c['CameraID']),
+                       'User': _user_or_empty(c['Username']), 'StreamID': c['StreamID'],
                        'SensorID': c['SensorID'], 'AreaIDs': query.get_AreaIDs_by_sensorID(c['SensorID'])})
     return result
 
@@ -207,8 +224,19 @@ def tapo_password_set():
 # ---------------- Dashboard ----------------
 
 def dashboard_list():
-    """Cameras for the carousel; online = RTSP port answers (checked in parallel)."""
+    """Cameras for the carousel; online = RTSP port answers (checked in parallel).
+
+    offlineSince: when this process first saw the camera offline (ISO time).
+    """
     cams = query.get_Cameras()
     online = Pool(8).map(lambda c: rtsp_probe.is_reachable(c['Host']), cams) if cams else []
-    return [{'CameraID': c['CameraID'], 'Name': c['Name'], 'StreamID': stream_id(c['CameraID']),
-             'online': bool(up)} for c, up in zip(cams, online)]
+    result = []
+    for c, up in zip(cams, online):
+        if up:
+            _offline_since.pop(c['CameraID'], None)
+        else:
+            _offline_since.setdefault(c['CameraID'], datetime.now().isoformat(timespec='seconds'))
+        result.append({'CameraID': c['CameraID'], 'Name': c['Name'],
+                       'StreamID': c['StreamID'] or stream_id(c['CameraID']), 'online': bool(up),
+                       'offlineSince': _offline_since.get(c['CameraID'])})
+    return result

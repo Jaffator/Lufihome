@@ -19,8 +19,7 @@
             size="x-small"
             variant="text"
             density="comfortable"
-            :icon="i === index ? 'mdi-circle' : 'mdi-circle-outline'"
-            :color="camera.online ? undefined : 'red-lighten-1'"
+            :icon="dotIcon(camera, i === index)"
             :aria-label="camera.Name + (camera.online ? '' : ' (offline)')"
             @click="index = i"
           ></v-btn>
@@ -66,6 +65,11 @@ export default {
     clearInterval(this.timer);
   },
   methods: {
+    // offline = dashed dot (#9); red stays for a camera in alarm (#16/#17)
+    dotIcon(camera, selected) {
+      if (!camera.online) return selected ? "mdi-circle-slice-8" : "mdi-circle-off-outline";
+      return selected ? "mdi-circle" : "mdi-circle-outline";
+    },
     refresh() {
       this.$store.dispatch("cameras/fetch");
     },

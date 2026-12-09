@@ -2,9 +2,9 @@
   <!-- One camera of the carousel: streams only while active (visible slide, page shown) -->
   <div ref="frame" class="frame">
     <video ref="video" class="video" autoplay muted playsinline @volumechange="muted = $refs.video.muted"></video>
-    <div v-if="!camera.online" class="center flex-column ga-2 text-body-2">
+    <div v-if="!camera.online" class="center hatched flex-column ga-2 text-body-2">
       <v-icon size="32" icon="mdi-lan-disconnect"></v-icon>
-      <div>Kamera je offline</div>
+      <div>{{ offlineText }}</div>
       <v-btn size="small" variant="tonal" prepend-icon="mdi-refresh" @click="$emit('refresh')">Zkusit znovu</v-btn>
     </div>
     <div v-else-if="state === 'loading'" class="center">
@@ -49,6 +49,11 @@ export default {
     // stream only the visible slide of an online camera (saves mobile data)
     shouldPlay() {
       return this.active && this.camera.online;
+    },
+    offlineText() {
+      const since = this.camera.offlineSince && new Date(this.camera.offlineSince);
+      if (!since || isNaN(since)) return "Kamera offline";
+      return "Kamera offline od " + since.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
     },
   },
   watch: {
@@ -120,6 +125,9 @@ export default {
   align-items: center;
   justify-content: center;
   color: #bdbdbd;
+}
+.hatched {
+  background: repeating-linear-gradient(45deg, #1b1b1b 0 10px, #262626 10px 20px);
 }
 .overlay {
   position: absolute;

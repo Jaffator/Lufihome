@@ -168,7 +168,6 @@ def updateUserPass():
     passw = generate_password_hash(request.json['NewPass'])
     try:
         query.update_User_Pass(passw, request.json['UserID'])
-        cameras.restart_streams()  # new password logs out everywhere, video too
     except Exception as err:
         response = jsonify({'msg': 'Error when update password'})
         return response, 400
