@@ -11,17 +11,22 @@ alert does not reset it. Any logged-in user may use it; it is logged.
 
 pytapo is unofficial and the camera may be offline, so nothing here may take
 LufiHome down: the zone hooks only wake the worker, and the worker catches
-every error and retries. All pytapo calls run one at a time in one native
+every error and retries. A refused login is retried only after
+AUTH_RETRY_SECONDS (or at once when the host or password changes): Tapo
+cameras suspend logins after a few refusals, and a retry every minute would
+keep the camera suspended. All pytapo calls run one at a time in one native
 thread (pytapo runs its own asyncio loop in places, which must stay out of the
 gevent loop).
 """
 import threading
+import time
 
 from modules import cameras, query
 
 GUARDED = ('secured', 'alert')
 RESYNC_SECONDS = 60
 CALL_TIMEOUT = 60
+AUTH_RETRY_SECONDS = 30 * 60
 CAMERA_ADMIN = 'admin'  # pytapo logs in as admin with the TP-Link cloud password
 
 _wake = threading.Event()
@@ -29,6 +34,7 @@ _lock = threading.Lock()
 _applied = {}  # CameraID -> (guard, host, cloud password) last set on the camera
 _failed = set()  # CameraIDs whose last attempt failed
 _controllers = {}  # CameraID -> ((host, cloud password), controller)
+_auth_refused = {}  # CameraID -> ((host, cloud password), monotonic time of the refusal)
 _pool = None
 
 
@@ -109,6 +115,13 @@ def reset():
     _applied.clear()
     _failed.clear()
     _controllers.clear()
+    _auth_refused.clear()
+
+
+def is_auth_error(err):
+    """pytapo's 'Invalid authentication data' / 'Temporary Suspension'."""
+    text = str(err).lower()
+    return 'authentication' in text or 'suspension' in text
 
 
 def _cloud_password():
@@ -147,6 +160,7 @@ def reconcile():
             if cid not in known:
                 _applied.pop(cid, None)
                 _controllers.pop(cid, None)
+                _auth_refused.pop(cid, None)
         _failed.intersection_update(known)
         for camera in cams:
             cid = camera['CameraID']
@@ -157,17 +171,27 @@ def reconcile():
             target = (guard, camera['Host'], password)
             if _applied.get(cid) == target:
                 continue
+            login = (camera['Host'], password)
+            refused = _auth_refused.get(cid)
+            if refused and refused[0] == login and time.monotonic() - refused[1] < AUTH_RETRY_SECONDS:
+                _failed.add(cid)
+                continue
             try:
                 controller = _controller(camera, password)
                 _run(controller.arm if guard else controller.disarm)
             except Exception as err:
                 print(f"Camera {camera['Name']}: alarm not {'armed' if guard else 'disarmed'}: {err!r}")
+                if is_auth_error(err):
+                    _auth_refused[cid] = (login, time.monotonic())
+                    print(f"Camera {camera['Name']}: login refused, next try in {AUTH_RETRY_SECONDS // 60} min"
+                          " or after the TP-Link password changes")
                 _applied.pop(cid, None)
                 _controllers.pop(cid, None)  # log in again next time
                 _failed.add(cid)
                 continue
             _applied[cid] = target
             _failed.discard(cid)
+            _auth_refused.pop(cid, None)
 
 
 def alarm_loop():
@@ -272,6 +296,8 @@ class TapoController:
             try:
                 step()
             except Exception as err:
+                if is_auth_error(err):
+                    raise  # every further step would log in again
                 errors.append(err)
         if errors:
             raise errors[0]

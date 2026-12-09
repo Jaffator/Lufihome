@@ -20,14 +20,20 @@ class FakeController:
         self.fail = fail
 
     def arm(self):
-        if self.fail():
-            raise ConnectionError('camera down')
+        self._maybe_fail()
         self.log.append('arm')
 
     def disarm(self):
-        if self.fail():
-            raise ConnectionError('camera down')
+        self._maybe_fail()
         self.log.append('disarm')
+
+    def _maybe_fail(self):
+        failure = self.fail()
+        if failure == 'auth':
+            self.log.append('login refused')
+            raise Exception('Invalid authentication data')
+        if failure:
+            raise ConnectionError('camera down')
 
 
 class CameraAlarmTest(CamerasApiBase):
@@ -192,6 +198,34 @@ class CameraAlarmTest(CamerasApiBase):
         self.assertEqual(self.calls, ['arm'])
         self.assertFalse(self.state(cid)['guardFailed'])
 
+    def test_refused_login_waits_before_trying_again(self):
+        # Tapo cameras suspend logins after a few refused ones; retrying every
+        # minute would keep the camera suspended (seen on the Pi, -40404).
+        cid = self.add()
+        self.secure(3)
+        self.down = 'auth'
+        clock = [1000.0]
+        with mock.patch.object(camera_alarm.time, 'monotonic', lambda: clock[0]):
+            camera_alarm.reconcile()
+            camera_alarm.reconcile()
+            self.assertEqual(self.calls, ['login refused'])
+            self.assertTrue(self.state(cid)['guardFailed'])
+            self.down = False
+            clock[0] += camera_alarm.AUTH_RETRY_SECONDS + 1
+            camera_alarm.reconcile()
+        self.assertEqual(self.calls, ['login refused', 'arm'])
+        self.assertFalse(self.state(cid)['guardFailed'])
+
+    def test_new_tapo_password_is_tried_at_once_after_refused_login(self):
+        self.add()
+        self.secure(3)
+        self.down = 'auth'
+        camera_alarm.reconcile()
+        self.down = False
+        self.post('/api/cameras/tapoAccount', {'Password': 'fixed-secret'})
+        camera_alarm.reconcile()
+        self.assertEqual(self.calls, ['login refused', 'arm'])
+
     def test_controller_that_cannot_be_made_does_not_raise(self):
         self.add()
         with mock.patch.object(camera_alarm, 'make_controller', side_effect=ImportError('no pytapo')):
@@ -262,6 +296,14 @@ class TapoControllerTest(unittest.TestCase):
         names = [c[0] for c in tapo.calls]
         self.assertEqual(names[0], 'stopManualAlarm')
         self.assertIn('setMotionDetection', names)
+
+    def test_disarm_stops_after_refused_login(self):
+        # every further step would log in again and count as another refusal
+        tapo = FakeTapo(self.CONFIG)
+        tapo.stopManualAlarm = mock.Mock(side_effect=Exception('Invalid authentication data'))
+        with self.assertRaises(Exception):
+            camera_alarm.TapoController(lambda: tapo).disarm()
+        self.assertEqual(tapo.calls, [])
 
     def test_hung_camera_becomes_an_ordinary_error(self):
         import time
