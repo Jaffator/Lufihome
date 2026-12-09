@@ -44,6 +44,13 @@ def update_Sensor(name, type, pin, id):
 def update_User_Pass(passw, userid):
     database.write_query(
         "UPDATE Users SET Pass=(%s) WHERE UserID=(%s)", (passw, userid))
+    # a new password logs the user out on every device
+    bump_TokenVersion(userid)
+
+
+def bump_TokenVersion(userid):
+    database.write_query(
+        "UPDATE Users SET TokenVersion = TokenVersion + 1 WHERE UserID=(%s)", (userid,))
 
 
 def update_User(name, email, pushtoken, sendmsg, accounttype, userid):

@@ -46,6 +46,12 @@ export default {
       commit("changeShowLogin", true);
       commit("clearUser");
     },
+    // ends the persistent login on every device of this user
+    logoutAll({ dispatch }) {
+      axios.post("auth/logoutAll").finally(() => {
+        dispatch("logout");
+      });
+    },
     checkToken({ commit }) {
       return new Promise((resolve, reject) => {
         axios

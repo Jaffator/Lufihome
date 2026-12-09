@@ -24,6 +24,13 @@ def create_app():
     app.config['JWT_CSRF_IN_COOKIES'] = True
     app.config["JWT_SECRET_KEY"] = os.environ['JWT_SECRET_KEY']
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(minutes=90)
+    # Persistent login: a long-lived refresh token renews the access token.
+    # Every refresh issues a new one, so 90 days count from the last visit.
+    app.config["JWT_REFRESH_TOKEN_EXPIRES"] = timedelta(days=90)
+    app.config["JWT_REFRESH_COOKIE_PATH"] = "/api/auth/refresh"
+    app.config["JWT_REFRESH_CSRF_HEADER_NAME"] = "X-CSRF-TOKEN"
+    # cookies keep their expiry instead of ending with the browser session
+    app.config["JWT_SESSION_COOKIE"] = False
     app.config['JWT_COOKIE_CSRF_PROTECT'] = True
     app.config["JWT_COOKIE_SAMESITE"] = "None"
     app.config["JWT_COOKIE_DOMAIN"] = ".lufihome.cz"
