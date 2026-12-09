@@ -26,7 +26,7 @@ Live instance: [lufihome.cz](https://lufihome.cz) (private, login required)
 - **Wireless remote**: physical ON/OFF remote buttons wired as inputs arm and disarm the whole house without the app.
 - **Live sensors**: magnetic door/window contacts and PIR motion sensors on the Pi's GPIO; every state change is pushed to all open browsers over WebSockets.
 - **Garage gate**: open/close from the phone, two magnetic sensors report *Open / Opening / Closing / Closed*.
-- **Cameras**: Tapo cameras added in Setting (each with a motion sensor that joins zones), live view with sound in a Dashboard carousel with online/offline state, at home and from outside, through go2rtc behind the same login. Logging out everywhere closes running streams.
+- **Cameras**: Tapo cameras added in Setting (each with a motion sensor that joins zones), live view with sound in a Dashboard carousel with online/offline state, at home and from outside, through go2rtc behind the same login. Logging out everywhere closes running streams. A camera guards with its zones (after the exit delay): LufiHome turns its motion/person detection and its own siren alarm on, and off again (silencing the siren) when the zone is disarmed; a manual guard switch under the picture lasts until the zone is next secured or unsecured and is logged.
 - **Temperatures**: Tuya Wi-Fi thermometers (Tuya Cloud API) and wired DHT22 sensors, stored on change and shown as daily charts (TempLog).
 - **Alarm log**: every triggered sensor is recorded with zone and time, filterable by date, with unread-alarm badges per user.
 - **Push notifications** via Pushbullet to users who opted in.
@@ -92,6 +92,7 @@ The backend is a single Gunicorn process with a gevent WebSocket worker. `Main.p
 | Garage gate | `modules/GarageGate.py` | pulses the gate relay, derives gate state from two contacts |
 | Notifications | `modules/Notification.py` | Pushbullet messages to subscribed users |
 | Cameras | `modules/cameras.py`, `modules/go2rtc.py`, `modules/rtsp_probe.py`, `web/camera/camera.py` | cameras in Setting, registers their streams in go2rtc (at start, on change, every 30 s), connection test, online check |
+| Camera alarm | `modules/camera_alarm.py` | turns each camera's detection and own alarm on/off with its zones or the manual switch, through pytapo in one native thread; retries every 60 s, never raises |
 | Temperatures | `modules/LoopReadTemperature.py`, `classes/temperature.py` | polymorphic `TuyaSensor` / `DHT22Sensor`, writes to TempLog when the value changes by more than 0.2 °C |
 | Data access | `modules/database.py`, `modules/query.py` | MariaDB connection and all SQL queries |
 
@@ -141,7 +142,8 @@ Vue 3 single-page app built with Vuetify 3 (Material Design, dark theme, mobile 
 | Table | Content |
 |---|---|
 | `Sensors` | name, type (`magnet`, `pir`, `remote alarm ON/OFF`, `Tuya`, `DHT22`, `Tapo` = camera motion without pin), GPIO pin or Tuya device id |
-| `Cameras` | name, address, encrypted camera account, go2rtc stream, its motion sensor |
+| `Cameras` | name, address, encrypted camera account, go2rtc stream, its motion sensor, manual guard switch (`ManualOverride`: NULL = zone decides, 1/0) |
+| `CameraLog` | manual guard switch: camera, user, on/off, time |
 | `Areas` | zones and their status (`unsecured`, `secured`, `alert`) |
 | `AreaDefiniton` | which sensors belong to which zone |
 | `Nightmode` | zones armed in night mode |
@@ -206,7 +208,7 @@ Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, M
    ```
    The API and Socket.IO URLs are set in `src/axios.js`, `src/api.js` and `src/socket.js`.
 4. Serve `frontend/dist` and proxy `/api` and `/socket.io` to the backend with nginx, behind HTTPS.
-5. **Cameras** (optional): run `backend/_documents/migrations/2026-12-09_cameras.sql`, install go2rtc as a service with `deploy/go2rtc/` (its config stays read-only and has no streams: Flask registers one per camera through go2rtc's localhost API), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands. Cameras are then added in Setting &rarr; Cameras (camera account from the Tapo app, zones, connection test); an existing setup with the garage camera in `go2rtc.env` must add it there again.
+5. **Cameras** (optional): run `backend/_documents/migrations/2026-12-09_cameras.sql`, install go2rtc as a service with `deploy/go2rtc/` (its config stays read-only and has no streams: Flask registers one per camera through go2rtc's localhost API), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands. Cameras are then added in Setting &rarr; Cameras (camera account from the Tapo app, zones, connection test); an existing setup with the garage camera in `go2rtc.env` must add it there again. For the camera alarm run `backend/_documents/migrations/2026-12-09_camera_alarm.sql`, `pip install pytapo`, turn on Third-Party Compatibility in the Tapo app and enter the TP-Link account password in Setting &rarr; Cameras. pytapo officially targets newer Python than the Pi's 3.9.2: check `python3 -c 'import pytapo'` on the Pi; if it fails, LufiHome keeps running and the cameras show "alarm kamery nenastaven".
 
 The database schema is not part of the repository yet; the tables above describe what the code expects.
 

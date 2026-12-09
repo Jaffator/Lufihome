@@ -10,6 +10,7 @@
         <v-window v-model="index" :touch="list.length > 1">
           <v-window-item v-for="(camera, i) in list" :key="camera.CameraID" :value="i">
             <CameraView :camera="camera" :active="i === index && pageVisible" @refresh="refresh" />
+            <CameraGuard :camera="camera" />
           </v-window-item>
         </v-window>
         <div v-if="list.length > 1" class="d-flex justify-center mt-1">
@@ -31,12 +32,13 @@
 
 <script>
 import CameraView from "./CameraView.vue";
+import CameraGuard from "./CameraGuard.vue";
 import { keepSelection } from "./carousel.mjs";
 
 const REFRESH_MS = 60000; // online/offline state while the page is shown
 
 export default {
-  components: { CameraView },
+  components: { CameraView, CameraGuard },
   data() {
     return {
       index: 0,

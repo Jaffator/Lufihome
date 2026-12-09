@@ -1,6 +1,7 @@
 import axios from "axios";
 
-// Cameras for the Dashboard carousel: [{CameraID, Name, StreamID, online}].
+// Cameras for the Dashboard carousel:
+// [{CameraID, Name, StreamID, online, offlineSince, guarding, manual, guardFailed}].
 // Reloaded when Setting changes a camera (socket broadcast_cameras).
 export default {
   namespaced: true,

@@ -37,7 +37,7 @@ _modules = types.ModuleType('modules')
 _modules.__path__ = []
 _modules.query = _query
 for name in ('AlarmFunctions', 'GarageGate', 'Notification', 'LoopAlarmEvent', 'database',
-             'cameras', 'go2rtc'):
+             'cameras', 'go2rtc', 'camera_alarm'):
     m = mock.MagicMock()
     setattr(_modules, name, m)
     sys.modules['modules.' + name] = m

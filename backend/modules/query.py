@@ -451,3 +451,16 @@ def set_Sensor_Areas(sensorID, areaIDs):
         "DELETE FROM AreaDefiniton WHERE SensorID = %s", (sensorID,))
     for areaID in areaIDs:
         update_AreaDefinition(sensorID, areaID)
+
+
+def set_Camera_ManualOverride(cameraID, value):
+    """Manual switch: None = the zone decides, 1 = guards, 0 = does not."""
+    database.write_query(
+        "UPDATE Cameras SET ManualOverride = %s WHERE CameraID = %s", (value, cameraID))
+
+
+def insert_CameraLog(cameraID, userName, action):
+    database.write_query(
+        """INSERT INTO CameraLog (CameraID, CameraName, UserName, Action, TimeStamp)
+        VALUES (%s, (SELECT Name FROM Cameras WHERE CameraID = %s), %s, %s, CURRENT_TIMESTAMP())""",
+        (cameraID, cameraID, userName, action))

@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 from copy import deepcopy
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions, LoopAlarmEvent, cameras
+from modules import query, AlarmFunctions, LoopAlarmEvent, cameras, camera_alarm
 import time
 from web import SocketIO_events
 from flask_jwt_extended import create_access_token
@@ -322,6 +322,10 @@ def updateAreas():
         "errortext": "",
         "errorstatus": bool
     }
+    try:
+        before = camera_alarm.area_statuses()
+    except Exception:
+        before = {}
     for key in range(len(areas)):
         if areas[key]['Switch'] == True:
             status = 'secured'
@@ -345,6 +349,8 @@ def updateAreas():
     result.update({"errortext": errormsg})
     if errorstatus:
         SocketIO_events.broadcast_updatedAreas()
+    # cameras of zones secured / unsecured follow them (#16)
+    camera_alarm.zones_changed(before)
     return jsonify(result)
 
 

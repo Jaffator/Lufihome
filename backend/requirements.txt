@@ -12,3 +12,4 @@ psutil
 pushbullet.py
 tuya-connector-python
 RPi.GPIO
+pytapo

@@ -1,7 +1,7 @@
 
 from gevent import monkey  # nopep8
 monkey.patch_all()  # nopep8
-from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature, cameras
+from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature, cameras, camera_alarm
 from web import create_app, SocketIO_events
 import time
 import RPi.GPIO as GPIO
@@ -42,6 +42,13 @@ def start_thread5():
     t5.start()
 
 
+def start_thread6():
+    # turns the cameras' own alarm on/off with their zones (pytapo)
+    t6 = Thread(target=camera_alarm.alarm_loop)
+    t6.daemon = True
+    t6.start()
+
+
 def start_thread1():
     t1 = Thread(target=LoopAlarmEvent.event_alarm_thread)
     t1.daemon = True
@@ -57,3 +64,4 @@ start_thread2()
 start_thread3()
 start_thread4()
 start_thread5()
+start_thread6()
