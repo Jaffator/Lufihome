@@ -37,12 +37,28 @@ def write_query(query, var):
     return result
 
 
-def read_query(query, usedict=False):
+def insert_query(query, var):
+    """INSERT and return the new row's AUTO_INCREMENT id."""
+    connection = connect_to_database()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(query, var)
+        connection.commit()
+        return cursor.lastrowid
+    except mariadb.Error as err:
+        print(f"Write DB Error: '{err}'")
+        raise err
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def read_query(query, usedict=False, var=None):
     connection = connect_to_database()
     cursor = connection.cursor(dictionary=usedict)
     result = None
     try:
-        cursor.execute(query)
+        cursor.execute(query, var)
         result = cursor.fetchall()
         return result
     except mariadb.Error as err:

@@ -1,7 +1,7 @@
 
 from gevent import monkey  # nopep8
 monkey.patch_all()  # nopep8
-from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature
+from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature, cameras
 from web import create_app, SocketIO_events
 import time
 import RPi.GPIO as GPIO
@@ -35,6 +35,13 @@ def start_thread2():
     t2.start()
 
 
+def start_thread5():
+    # registers the cameras in go2rtc now and whenever go2rtc lost them
+    t5 = Thread(target=cameras.stream_loop)
+    t5.daemon = True
+    t5.start()
+
+
 def start_thread1():
     t1 = Thread(target=LoopAlarmEvent.event_alarm_thread)
     t1.daemon = True
@@ -49,3 +56,4 @@ start_thread1()
 start_thread2()
 start_thread3()
 start_thread4()
+start_thread5()

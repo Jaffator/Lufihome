@@ -1,5 +1,5 @@
 from flask import Blueprint, render_template, jsonify, request
-from modules import query, AlarmFunctions, GarageGate
+from modules import query, AlarmFunctions, GarageGate, cameras
 from classes import temperature
 from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
@@ -143,6 +143,7 @@ def deleteUser():
     try:
         query.delete_User(request.json['UserID'])
         result = True
+        cameras.restart_streams()  # close the deleted user's open streams
     except:
         result = f"Error delete user"
     return jsonify(result)
@@ -167,6 +168,7 @@ def updateUserPass():
     passw = generate_password_hash(request.json['NewPass'])
     try:
         query.update_User_Pass(passw, request.json['UserID'])
+        cameras.restart_streams()  # new password logs out everywhere, video too
     except Exception as err:
         response = jsonify({'msg': 'Error when update password'})
         return response, 400

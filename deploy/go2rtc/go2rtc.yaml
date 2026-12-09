@@ -18,12 +18,12 @@ srtp:
 log:
   level: info
 
-# Camera credentials come from /etc/go2rtc/go2rtc.env (mode 600), never from
-# git. go2rtc substitutes ${VAR} from its environment.
-# One RTSP connection per camera (stream1, HD). Audio is G.711 A-law;
-# go2rtc turns it into FLAC for MSE by itself, no ffmpeg needed
-# (ffmpeg 4.3 on Raspbian 11 is too old for go2rtc's ffmpeg: sources).
-# The camera is hard-coded for now; it moves to the DB in the next slice.
-# A new stream name must also be allowed in deploy/nginx/camera-maps.conf.
-streams:
-  garage: rtsp://${CAMERA_GARAGE_USER}:${CAMERA_GARAGE_PASS}@${CAMERA_GARAGE_HOST}:554/stream1
+# No streams here: Flask registers one stream per camera from the DB
+# (cam<CameraID>, rtsp://...:554/stream1) through the API above, at start, after
+# every change in Setting and whenever go2rtc lost them. Camera accounts live
+# only in the DB. One RTSP connection per camera (stream1, HD); audio G.711
+# A-law becomes FLAC for MSE without ffmpeg (ffmpeg 4.3 on Raspbian 11 is too
+# old for go2rtc's ffmpeg: sources).
+# This file must stay read-only for go2rtc, or the API would write the
+# registered streams, camera passwords included, into it.
+streams: {}

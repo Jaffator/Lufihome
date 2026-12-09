@@ -90,3 +90,9 @@ def handle_message(selectSetting):
 def refresh_clients():
     print("\n\n\n\n------broadcast refresh page------\n\n\n\n")
     socketio.emit("refresh", {'data': 0}, broadcast=True)
+
+
+def broadcast_cameras():
+    # no data: every client reloads /api/cameras (with its own online check)
+    print('--- Broadcast cameras changed ---')
+    socketio.emit('broadcast_cameras', None, broadcast=True)

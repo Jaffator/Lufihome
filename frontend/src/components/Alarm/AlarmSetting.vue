@@ -75,7 +75,9 @@
 
     <NightmodeSetting @refreshend="refreshData = false" :refreshNightmode="refreshData"></NightmodeSetting>
 
-    <SensorSetting @sensorRefresh="sensorRefresh()"></SensorSetting>
+    <SensorSetting ref="sensorSetting" @sensorRefresh="sensorRefresh()"></SensorSetting>
+
+    <CameraSetting @camerasChanged="camerasChanged()"></CameraSetting>
 
     <OtherSetting></OtherSetting>
 
@@ -90,6 +92,7 @@ import Dialog from "../../components/Dialog.vue";
 import NightmodeSetting from "../../components/Alarm/NightmodeSetting.vue";
 import OtherSetting from "../../components/Alarm/OtherSetting.vue";
 import SensorSetting from "../../components/Alarm/SensorSetting.vue";
+import CameraSetting from "../../components/Alarm/CameraSetting.vue";
 import Outputs from "../../components/Alarm/Outputs.vue";
 import axios from "axios";
 
@@ -127,6 +130,7 @@ export default {
     NightmodeSetting,
     OtherSetting,
     SensorSetting,
+    CameraSetting,
     Outputs,
   },
 
@@ -149,6 +153,12 @@ export default {
     sensorRefresh() {
       this.getAreaDef();
       this.getAreas();
+    },
+    // a camera brings its own motion sensor and zones
+    camerasChanged() {
+      this.sensorRefresh();
+      this.$refs.sensorSetting.getSensors();
+      this.$store.dispatch("sensors/getSensorsState");
     },
     newArea() {
       this.getSensors();

@@ -29,9 +29,13 @@ def get_sensors_state():
     GPIO.setmode(GPIO.BCM)
     sensors = query.get_AllSensor()
     for sensor in sensors:
-        GPIO.setup(sensor['DigitalPin'], GPIO.IN,pull_up_down=GPIO.PUD_UP)
+        if sensor['DigitalPin'] is not None:
+            GPIO.setup(sensor['DigitalPin'], GPIO.IN,pull_up_down=GPIO.PUD_UP)
     for sensor in sensors:
-        if GPIO.input(sensor['DigitalPin']) == 1:
+        if sensor['DigitalPin'] is None:
+            # virtual sensor (camera motion): no GPIO, idle until slice #17
+            state = False
+        elif GPIO.input(sensor['DigitalPin']) == 1:
             state = False
         else:
             state = True

@@ -44,9 +44,11 @@ def create_app():
         from .auth import auth
         from .alarm import alarm
         from .system import system
+        from .camera.camera import camera
         # # from . import SocketIO_events
         # # Registering web Blueprints
         app.register_blueprint(auth)
         app.register_blueprint(alarm)
         app.register_blueprint(system)
+        app.register_blueprint(camera)
     return app

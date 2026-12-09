@@ -93,11 +93,12 @@ def delete_Sensor(id):
         "DELETE FROM Sensors WHERE SensorID=%s" % id, None)
 
 
-def set_Alert_Log(pin_number):
+def set_Alert_Log(sensorID, areaID):
+    # by SensorID, not by pin: camera motion sensors have no GPIO pin
     database.write_query(
-        """INSERT INTO AlarmEventLog(AreaName, SensorName, TimeStamp) VALUES 
-        ((SELECT AreaName FROM Areas Where AreaID IN(SELECT AreaID FROM AreaDefiniton WHERE SensorID IN
-        (SELECT SensorID FROM Sensors WHERE DigitalPin = %s))), (SELECT Name FROM Sensors Where DigitalPin = %s), CURRENT_TIMESTAMP())""", (pin_number, pin_number))
+        """INSERT INTO AlarmEventLog(AreaName, SensorName, TimeStamp) VALUES
+        ((SELECT AreaName FROM Areas WHERE AreaID = %s),
+        (SELECT Name FROM Sensors WHERE SensorID = %s), CURRENT_TIMESTAMP())""", (areaID, sensorID))
 
 
 def set_Actual_areaStatus(areaID, status):
@@ -334,6 +335,18 @@ def get_sensorID_by_pin(pin_number):
     return result[0]
 
 
+def get_sensor_name_by_id(sensorID):
+    result = database.read_query(
+        "SELECT Name FROM Sensors WHERE SensorID = %s", True, (sensorID,))
+    return result[0]['Name']
+
+
+def get_sensor_type_by_id(sensorID):
+    result = database.read_query(
+        "SELECT Type FROM Sensors WHERE SensorID = %s", True, (sensorID,))
+    return result[0]['Type'] if result else None
+
+
 def get_sensorID_by_name(name):
     result = database.read_query(
         """SELECT SensorID FROM Sensors Where Name = '%s';""" % name, None)
@@ -379,3 +392,62 @@ def get_User(userName):
 # def update_Area(name, id):
 #     database.write_query(
 #         "UPDATE Areas SET AreaName=(%s) WHERE AreaID=(%s)", (name, id))
+
+
+# -------------------------- cameras --------------------------
+# Camera account (Username, Password) is stored Fernet-encrypted.
+
+
+def get_Cameras():
+    return database.read_query(
+        "SELECT * FROM Cameras ORDER BY CameraID", True)
+
+
+def get_Camera(cameraID):
+    result = database.read_query(
+        "SELECT * FROM Cameras WHERE CameraID = %s", True, (cameraID,))
+    return result[0] if result else None
+
+
+def insert_Camera(name, host, username, password, sensorID):
+    cameraID = database.insert_query(
+        "INSERT INTO Cameras (Name, Host, Username, Password, SensorID) VALUES (%s, %s, %s, %s, %s)",
+        (name, host, username, password, sensorID))
+    database.write_query(
+        "UPDATE Cameras SET StreamID = %s WHERE CameraID = %s", ('cam%d' % cameraID, cameraID))
+    return cameraID
+
+
+def update_Camera(cameraID, name, host, username, password):
+    database.write_query(
+        "UPDATE Cameras SET Name=%s, Host=%s, Username=%s, Password=%s WHERE CameraID=%s",
+        (name, host, username, password, cameraID))
+
+
+def delete_Camera(cameraID):
+    database.write_query(
+        "DELETE FROM Cameras WHERE CameraID = %s", (cameraID,))
+
+
+def insert_virtual_Sensor(name, type):
+    """Sensor without a GPIO pin (camera motion); returns its SensorID."""
+    return database.insert_query(
+        "INSERT INTO Sensors (Name, Type, DigitalPin, DeviceID) VALUES (%s, %s, NULL, 0)", (name, type))
+
+
+def update_Sensor_Name(sensorID, name):
+    database.write_query(
+        "UPDATE Sensors SET Name = %s WHERE SensorID = %s", (name, sensorID))
+
+
+def get_AreaIDs_by_sensorID(sensorID):
+    result = database.read_query(
+        "SELECT AreaID FROM AreaDefiniton WHERE SensorID = %s", True, (sensorID,))
+    return [row['AreaID'] for row in result]
+
+
+def set_Sensor_Areas(sensorID, areaIDs):
+    database.write_query(
+        "DELETE FROM AreaDefiniton WHERE SensorID = %s", (sensorID,))
+    for areaID in areaIDs:
+        update_AreaDefinition(sensorID, areaID)

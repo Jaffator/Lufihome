@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 from copy import deepcopy
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions, LoopAlarmEvent
+from modules import query, AlarmFunctions, LoopAlarmEvent, cameras
 import time
 from web import SocketIO_events
 from flask_jwt_extended import create_access_token
@@ -96,6 +96,8 @@ def getSensors():
 @alarm.route('/api/updateSensor', methods=['GET', 'POST'])
 @jwt_required()
 def updateSensor():
+    if cameras.is_camera_sensor(request.json['SensorID']):
+        return jsonify("The camera motion sensor is edited in the Cameras card")
     try:
         query.update_Sensor(request.json['Name'], request.json['Type'],
                             request.json['DigitalPin'], request.json['SensorID'])
@@ -109,6 +111,8 @@ def updateSensor():
 @alarm.route('/api/deleteSensor', methods=['GET', 'POST'])
 @jwt_required()
 def deleteSensor():
+    if cameras.is_camera_sensor(request.json['SensorID']):
+        return jsonify("The camera motion sensor is deleted with its camera (Cameras card)")
     try:
         query.delete_Sensor(request.json['SensorID'])
         result = True
