@@ -26,6 +26,7 @@ Live instance: [lufihome.cz](https://lufihome.cz) (private, login required)
 - **Wireless remote**: physical ON/OFF remote buttons wired as inputs arm and disarm the whole house without the app.
 - **Live sensors**: magnetic door/window contacts and PIR motion sensors on the Pi's GPIO; every state change is pushed to all open browsers over WebSockets.
 - **Garage gate**: open/close from the phone, two magnetic sensors report *Open / Opening / Closing / Closed*.
+- **Camera**: live view of the garage camera (Tapo C210) with sound on the Dashboard, at home and from outside, through go2rtc behind the same login.
 - **Temperatures**: Tuya Wi-Fi thermometers (Tuya Cloud API) and wired DHT22 sensors, stored on change and shown as daily charts (TempLog).
 - **Alarm log**: every triggered sensor is recorded with zone and time, filterable by date, with unread-alarm badges per user.
 - **Push notifications** via Pushbullet to users who opted in.
@@ -174,6 +175,10 @@ frontend/
   src/components/      cards and settings dialogs
   src/store/           Vuex modules
   src/plugins/         Vuetify, Socket.IO -> store bridge
+deploy/
+  go2rtc/              go2rtc config, env example and systemd unit (camera stream)
+  nginx/               /api/ws proxy to go2rtc with auth_request and Origin check
+  wifi/                systemd unit that keeps Wi-Fi power saving off
 docs/screenshots/
 ```
 
@@ -199,6 +204,7 @@ Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, M
    ```
    The API and Socket.IO URLs are set in `src/axios.js`, `src/api.js` and `src/socket.js`.
 4. Serve `frontend/dist` and proxy `/api` and `/socket.io` to the backend with nginx, behind HTTPS.
+5. **Camera** (optional): install go2rtc as a service with `deploy/go2rtc/` (camera credentials go to `/etc/go2rtc/go2rtc.env`, mode 600), add `deploy/nginx/camera-origin-map.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands.
 
 The database schema is not part of the repository yet; the tables above describe what the code expects.
 

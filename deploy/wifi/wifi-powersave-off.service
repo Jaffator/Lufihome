@@ -1,0 +1,17 @@
+# Keep Wi-Fi power saving off on the Pi. With power_save on the camera stream
+# lost packets (issue #13). Runs on every boot and whenever wlan0 appears.
+#   sudo install -m 644 wifi-powersave-off.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wifi-powersave-off
+#   iw dev wlan0 get power_save    # -> Power save: off (also after a reboot)
+[Unit]
+Description=Disable Wi-Fi power saving on wlan0
+BindsTo=sys-subsystem-net-devices-wlan0.device
+After=sys-subsystem-net-devices-wlan0.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/sbin/iw dev wlan0 set power_save off
+
+[Install]
+WantedBy=multi-user.target sys-subsystem-net-devices-wlan0.device

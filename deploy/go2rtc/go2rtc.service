@@ -1,0 +1,25 @@
+# go2rtc as a systemd service.
+#   sudo install -m 755 go2rtc_linux_arm /usr/local/bin/go2rtc     # v1.10.0
+#   sudo install -d /etc/go2rtc
+#   sudo install -m 644 go2rtc.yaml /etc/go2rtc/go2rtc.yaml
+#   sudo install -m 600 go2rtc.env.example /etc/go2rtc/go2rtc.env  # then fill it in
+#   sudo install -m 644 go2rtc.service /etc/systemd/system/go2rtc.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now go2rtc
+[Unit]
+Description=go2rtc camera streaming (Lufihome)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/go2rtc/go2rtc.env
+ExecStart=/usr/local/bin/go2rtc -config /etc/go2rtc/go2rtc.yaml
+DynamicUser=yes
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
