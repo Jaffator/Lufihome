@@ -315,6 +315,12 @@ def get_pin_by_sensorName(SensorName):
     return result[0][0]
 
 
+def get_pin_by_sensorID(sensorID):
+    result = database.read_query(
+        "SELECT DigitalPin FROM Sensors WHERE SensorID = %d;" % int(sensorID), True)
+    return result[0]['DigitalPin']
+
+
 def get_sensorID_by_pin(pin_number):
     result = database.read_query(
         """SELECT SensorID FROM Sensors Where DigitalPin = '%s';""" % pin_number, True)

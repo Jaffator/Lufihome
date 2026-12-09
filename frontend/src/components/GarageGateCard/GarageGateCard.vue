@@ -72,7 +72,8 @@ export default {
     Dialog,
   },
   mounted() {
-    this.getGateSetting(["GateSensorUp", "GateSensorDown", "GateState"]);
+    this.getGateSetting(["GateSensorUp", "GateSensorDown"]);
+    this.getGateState();
   },
 
   methods: {
@@ -120,9 +121,22 @@ export default {
           this.ShowErrorDialog(error, true);
         });
     },
+    // reads both gate sensors on the Pi right now
+    getGateState() {
+      axios
+        .get("/getGateState")
+        .then((response) => {
+          this.$store.commit("sensors/updateGateState", response.data);
+          this.changeGateState(response.data);
+        })
+        .catch((error) => {
+          this.ShowErrorDialog(error, true);
+        });
+    },
     CloseSetting() {
       this.dialog_setting = false;
       this.getGateSetting(["GateSensorUp", "GateSensorDown"]);
+      this.getGateState();
     },
     openGate() {
       axios
