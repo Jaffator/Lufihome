@@ -114,6 +114,11 @@
           <v-icon size="small" class="ml-2" :icon="getIcon(value)"></v-icon>
         </template>
       </v-data-table>
+      <v-card-actions>
+        <v-spacer></v-spacer>
+        <!-- e.g. lost phone: ends the persistent login on every device -->
+        <v-btn color="red-lighten-1" variant="text" prepend-icon="mdi mdi-logout-variant" @click="$store.dispatch('auth/logoutAll')">Log out everywhere</v-btn>
+      </v-card-actions>
     </v-card>
   </v-container>
 </template>
