@@ -2,6 +2,7 @@
   <!-- Begin Page Content -->
   <v-container class="pa-0">
     <AlarmCard />
+    <CameraCard />
     <GarageGateCard />
     <TempContainer />
     <SensorCard />
@@ -13,10 +14,12 @@ import AlarmCard from "../components/Alarm/AlarmCard.vue";
 import TempContainer from "../components/Temp/TempContainer.vue";
 import SensorCard from "../components/SensorCard/SensorCard.vue";
 import GarageGateCard from "../components/GarageGateCard/GarageGateCard.vue";
+import CameraCard from "../components/Camera/CameraCard.vue";
 
 export default {
   components: {
     AlarmCard,
+    CameraCard,
     SensorCard,
     GarageGateCard,
     TempContainer,

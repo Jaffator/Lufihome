@@ -7,6 +7,7 @@ import os
 import sys
 import types
 import unittest
+from datetime import timedelta
 from unittest import mock
 
 from werkzeug.security import generate_password_hash
@@ -124,6 +125,44 @@ class PersistentLoginTest(unittest.TestCase):
                              headers={'X-CSRF-TOKEN': self._cookie('csrf_access_token')})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(USERS['jarda']['TokenVersion'], 1)
+
+    # checktoken guards the camera stream (nginx auth_request on /api/ws)
+    def _checktoken(self):
+        return self.client.get('/api/auth/checktoken', base_url='https://' + HOST)
+
+    def test_checktoken_accepts_fresh_login(self):
+        self._login()
+        self.assertEqual(self._checktoken().status_code, 200)
+
+    def test_checktoken_without_login_is_refused(self):
+        self.assertEqual(self._checktoken().status_code, 401)
+
+    def test_checktoken_refuses_access_token_after_logout_everywhere(self):
+        self._login()
+        USERS['jarda']['TokenVersion'] += 1  # e.g. "log out everywhere" on another device
+        self.assertEqual(self._checktoken().status_code, 401)
+
+    def test_checktoken_refuses_deleted_user(self):
+        self._login()
+        del USERS['jarda']
+        self.assertEqual(self._checktoken().status_code, 401)
+
+    def test_checktoken_accepts_slid_access_token(self):
+        # blueprints renew an access token that expires within 30 minutes
+        sys.modules['modules.GarageGate'].refresh_gate_state = lambda: {}
+        self.app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(minutes=10)
+        self._login()
+        before = self._cookie('access_token_cookie')
+        r = self.client.get('/api/getGateState', base_url='https://' + HOST)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotEqual(self._cookie('access_token_cookie'), before)
+        self.assertEqual(self._checktoken().status_code, 200)
+
+    def test_checktoken_accepts_refreshed_access_token(self):
+        self._login()
+        self.client.delete_cookie('access_token_cookie', domain='lufihome.cz')
+        self.assertEqual(self._refresh().status_code, 200)
+        self.assertEqual(self._checktoken().status_code, 200)
 
 
 if __name__ == '__main__':

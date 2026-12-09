@@ -31,16 +31,29 @@ def authenticate(user, passw):
     return result
 
 
+def _token_version(user):
+    return int(user.get('TokenVersion') or 0)
+
+
+def _jwt_user():
+    """The current JWT's user, or None if deleted or its TokenVersion changed."""
+    rows = query.get_User(get_jwt_identity())
+    if len(rows) == 0 or _token_version(rows[0]) != get_jwt().get('tv'):
+        return None
+    return rows[0]
+
+
 def _issue_tokens(response, user):
     """Set a fresh access and refresh cookie; returns the access token.
 
     The refresh token carries the user's TokenVersion: raising it in the DB
     (password change, "log out everywhere") invalidates every refresh token.
     """
-    access_token = create_access_token(identity=user['UserName'])
+    claims = {'tv': _token_version(user)}
+    access_token = create_access_token(
+        identity=user['UserName'], additional_claims=claims)
     refresh_token = create_refresh_token(
-        identity=user['UserName'],
-        additional_claims={'tv': int(user.get('TokenVersion') or 0)})
+        identity=user['UserName'], additional_claims=claims)
     set_access_cookies(response, access_token)
     set_refresh_cookies(response, refresh_token)
     return access_token
@@ -49,12 +62,11 @@ def _issue_tokens(response, user):
 @auth.route('/api/auth/refresh', methods=['POST'])
 @jwt_required(refresh=True)
 def refresh():
-    rows = query.get_User(get_jwt_identity())
-    if len(rows) == 0 or int(rows[0].get('TokenVersion') or 0) != get_jwt().get('tv'):
+    user = _jwt_user()
+    if user is None:
         response = jsonify({"msg": "refresh token revoked"})
         unset_jwt_cookies(response)
         return response, 401
-    user = rows[0]
     response = jsonify({'username': user['UserName'], 'role': user['AccountType']})
     _issue_tokens(response, user)
     return response
@@ -106,5 +118,11 @@ def gettest():
 @auth.route("/api/auth/checktoken", methods=['GET'])
 @jwt_required()
 def checktoken():
-    response = jsonify({"msg": "jwt ok"})
-    return response
+    """Valid access token of a user whose TokenVersion still matches.
+
+    nginx also calls this as auth_request before opening the camera stream
+    (/api/ws), so "log out everywhere" cuts off video too.
+    """
+    if _jwt_user() is None:
+        return jsonify({"msg": "token revoked"}), 401
+    return jsonify({"msg": "jwt ok"})
