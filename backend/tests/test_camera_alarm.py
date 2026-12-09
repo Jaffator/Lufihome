@@ -1,6 +1,6 @@
 """Camera alarm driven by zones and the manual switch (issue #16).
 
-Reuses the in-memory DB and fakes of test_cameras_api; pytapo is replaced by a
+Reuses the in-memory DB and fakes of test_cameras_api; the Tapo bridge is replaced by a
 fake controller, so no camera is needed.
 Run from backend/: python -m unittest tests.test_camera_alarm
 """
@@ -228,7 +228,7 @@ class CameraAlarmTest(CamerasApiBase):
 
     def test_controller_that_cannot_be_made_does_not_raise(self):
         self.add()
-        with mock.patch.object(camera_alarm, 'make_controller', side_effect=ImportError('no pytapo')):
+        with mock.patch.object(camera_alarm, 'make_controller', side_effect=RuntimeError('broken')):
             camera_alarm.reconcile()
         self.assertEqual(self.calls, [])
 
@@ -251,72 +251,12 @@ class CameraAlarmTest(CamerasApiBase):
             camera_alarm.zones_changed({3: 'unsecured'})  # does not raise
 
 
-class FakeTapo:
-    def __init__(self, config):
-        self.config = config
-        self.calls = []
-
-    def __getattr__(self, name):
-        def call(*args, **kwargs):
-            self.calls.append((name, args, kwargs))
-            return self.config if name == 'getAlarmConfig' else None
-        return call
-
-
-class TapoControllerTest(unittest.TestCase):
-    CONFIG = [{'method': 'getAlarmConfig', 'result': {'enabled': 'off', 'alarm_duration': 10}},
-              {'method': 'getSirenTypeList', 'result': {'siren_type_list': ['Alarm'],
-                                                        'alarm_duration_list': ['5', '10', '30']}}]
-
-    def test_arm_turns_on_detection_and_alarm_with_longest_duration(self):
-        tapo = FakeTapo(self.CONFIG)
-        camera_alarm.TapoController(lambda: tapo).arm()
-        names = [c[0] for c in tapo.calls]
-        self.assertIn(('setMotionDetection', (True,), {}), tapo.calls)
-        self.assertIn(('setPersonDetection', (True,), {}), tapo.calls)
-        alarm = [c for c in tapo.calls if c[0] == 'setAlarm'][0]
-        self.assertEqual(alarm[1], (True,))
-        self.assertEqual(alarm[2]['alarmDuration'], 30)
-        self.assertTrue(alarm[2]['soundEnabled'])
-        self.assertNotIn('stopManualAlarm', names)
-
-    def test_disarm_turns_everything_off_and_silences_the_siren(self):
-        tapo = FakeTapo(self.CONFIG)
-        camera_alarm.TapoController(lambda: tapo).disarm()
-        self.assertIn(('setMotionDetection', (False,), {}), tapo.calls)
-        self.assertIn(('setPersonDetection', (False,), {}), tapo.calls)
-        self.assertEqual([c[1] for c in tapo.calls if c[0] == 'setAlarm'], [(False,)])
-        self.assertIn('stopManualAlarm', [c[0] for c in tapo.calls])
-
-    def test_disarm_silences_the_siren_even_if_another_step_fails(self):
-        tapo = FakeTapo(self.CONFIG)
-        tapo.setAlarm = mock.Mock(side_effect=ConnectionError('x'))
-        with self.assertRaises(ConnectionError):
-            camera_alarm.TapoController(lambda: tapo).disarm()
-        names = [c[0] for c in tapo.calls]
-        self.assertEqual(names[0], 'stopManualAlarm')
-        self.assertIn('setMotionDetection', names)
-
-    def test_disarm_stops_after_refused_login(self):
-        # every further step would log in again and count as another refusal
-        tapo = FakeTapo(self.CONFIG)
-        tapo.stopManualAlarm = mock.Mock(side_effect=Exception('Invalid authentication data'))
-        with self.assertRaises(Exception):
-            camera_alarm.TapoController(lambda: tapo).disarm()
-        self.assertEqual(tapo.calls, [])
-
+class RunTest(unittest.TestCase):
     def test_hung_camera_becomes_an_ordinary_error(self):
         import time
         with mock.patch.object(camera_alarm, 'CALL_TIMEOUT', 0.05):
             with self.assertRaises(TimeoutError):
                 camera_alarm._run(lambda: time.sleep(0.5))
-
-    def test_max_duration(self):
-        self.assertEqual(camera_alarm.max_alarm_duration(self.CONFIG), 30)
-        self.assertEqual(camera_alarm.max_alarm_duration({'msg_alarm': {'alarm_duration_range': {'min': 5, 'max': 60}}}), 60)
-        # only the current value is known: keep the camera's own setting
-        self.assertIsNone(camera_alarm.max_alarm_duration({'alarm_duration': 10}))
-        self.assertIsNone(camera_alarm.max_alarm_duration(None))
 
 
 if __name__ == '__main__':

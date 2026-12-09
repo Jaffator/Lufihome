@@ -12,4 +12,3 @@ psutil
 pushbullet.py
 tuya-connector-python
 RPi.GPIO
-pytapo==3.3.38  # last version without python-kasa, which needs Python newer than the Pi's 3.9

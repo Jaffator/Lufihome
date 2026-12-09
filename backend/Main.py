@@ -43,7 +43,7 @@ def start_thread5():
 
 
 def start_thread6():
-    # turns the cameras' own alarm on/off with their zones (pytapo)
+    # turns the cameras' own alarm on/off with their zones (through the Tapo bridge)
     t6 = Thread(target=camera_alarm.alarm_loop)
     t6.daemon = True
     t6.start()

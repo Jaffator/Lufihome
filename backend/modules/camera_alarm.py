@@ -2,24 +2,31 @@
 
 A camera guards ("hlídá") when one of its zones is secured (or in alert), so
 after the exit delay, like every other sensor. Guarding = motion and person
-detection on plus the camera's own alarm (siren on detection, longest duration
-the camera offers). Not guarding = all of that off and stopManualAlarm().
+detection on plus the camera's own alarm (siren on detection, the longest
+duration the camera offers, else its own setting). Not guarding = the alarm off
+first (which ends its siren), then detection off; see deploy/tapo-bridge.
 
 The manual switch (Cameras.ManualOverride: NULL = the zone decides, 1 = on,
 0 = off) wins until one of the camera's zones is secured or unsecured. An
 alert does not reset it. Any logged-in user may use it; it is logged.
 
-pytapo is unofficial and the camera may be offline, so nothing here may take
+The cameras are driven through the Tapo bridge, a small container with recent
+pytapo (issue #23: the TPAP login needs a newer Python than the Pi's). pytapo
+is unofficial and the camera or the bridge may be down, so nothing here may take
 LufiHome down: the zone hooks only wake the worker, and the worker catches
 every error and retries. A refused login is retried only after
 AUTH_RETRY_SECONDS (or at once when the host or password changes): Tapo
 cameras suspend logins after a few refusals, and a retry every minute would
-keep the camera suspended. All pytapo calls run one at a time in one native
-thread (pytapo runs its own asyncio loop in places, which must stay out of the
-gevent loop).
+keep the camera suspended. All bridge calls run one at a time in one native
+thread, bounded by CALL_TIMEOUT, so a slow camera never blocks the gevent loop.
 """
+import json
+import os
+import socket
 import threading
 import time
+import urllib.error
+import urllib.request
 
 from modules import cameras, query
 
@@ -27,7 +34,8 @@ GUARDED = ('secured', 'alert')
 RESYNC_SECONDS = 60
 CALL_TIMEOUT = 60
 AUTH_RETRY_SECONDS = 30 * 60
-CAMERA_ADMIN = 'admin'  # pytapo logs in as admin with the TP-Link cloud password
+BRIDGE_URL = os.environ.get('TAPO_BRIDGE_URL', 'http://127.0.0.1:8765')
+BRIDGE_TIMEOUT = CALL_TIMEOUT - 5  # answer before _run gives up
 
 _wake = threading.Event()
 _lock = threading.Lock()
@@ -119,7 +127,9 @@ def reset():
 
 
 def is_auth_error(err):
-    """pytapo's 'Invalid authentication data' / 'Temporary Suspension'."""
+    """The bridge's LoginRefused, or pytapo's 'Invalid authentication data' / 'Temporary Suspension'."""
+    if isinstance(err, LoginRefused):
+        return True
     text = str(err).lower()
     return 'authentication' in text or 'suspension' in text
 
@@ -206,7 +216,7 @@ def alarm_loop():
 
 
 def _run(fn):
-    """Run fn in the one native pytapo thread; the calling greenlet waits."""
+    """Run fn in the one native camera thread; the calling greenlet waits."""
     global _pool
     if _pool is None:
         from gevent.threadpool import ThreadPool
@@ -218,86 +228,52 @@ def _run(fn):
         raise TimeoutError(f'camera did not answer in {CALL_TIMEOUT} s')
 
 
-# ---------------- pytapo ----------------
+# ---------------- the Tapo bridge ----------------
 
-def make_controller(host, cloud_password):
-    def connect():
-        from pytapo import Tapo  # imported late: a broken pytapo must not stop LufiHome
-        return Tapo(host, CAMERA_ADMIN, cloud_password, cloud_password)
-    return TapoController(connect)
+class BridgeError(Exception):
+    """The Tapo bridge or the camera behind it failed."""
 
 
-def max_alarm_duration(config):
-    """Longest alarm duration the camera offers, found in getAlarmConfig().
-
-    Looks for a list or {min, max} range under a key containing "duration".
-    None when the camera reports only its current value: keep its own setting.
-    """
-    found = []
-
-    def number(v):
-        try:
-            return int(v)
-        except (TypeError, ValueError):
-            return None
-
-    def walk(node):
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if 'duration' in str(key).lower():
-                    if isinstance(value, (list, tuple)):
-                        found.extend(n for n in map(number, value) if n is not None)
-                    elif isinstance(value, dict) and number(value.get('max')) is not None:
-                        found.append(number(value['max']))
-                walk(value)
-        elif isinstance(node, (list, tuple)):
-            for item in node:
-                walk(item)
-
-    walk(config)
-    return max(found) if found else None
+class LoginRefused(BridgeError):
+    """The camera refused the TP-Link password or suspended logins."""
 
 
-class TapoController:
-    """Turns the camera's own alarm on and off through pytapo.
+class BridgeController:
+    """Asks the Tapo bridge (deploy/tapo-bridge) to arm or disarm one camera.
 
-    connect() makes the pytapo.Tapo session on first use (inside the pytapo
-    thread); a failed call drops the controller, so the next one logs in again.
+    The bridge runs recent pytapo, which can do the cameras' TPAP login, in its
+    own container; it keeps the camera session between calls.
     """
 
-    def __init__(self, connect):
-        self._connect = connect
-        self._tapo = None
-
-    @property
-    def tapo(self):
-        if self._tapo is None:
-            self._tapo = self._connect()
-        return self._tapo
+    def __init__(self, host, cloud_password):
+        self.host = host
+        self.cloud_password = cloud_password
 
     def arm(self):
-        tapo = self.tapo
-        tapo.setMotionDetection(True)
-        tapo.setPersonDetection(True)
-        options = {'soundEnabled': True, 'lightEnabled': False}
-        duration = max_alarm_duration(tapo.getAlarmConfig())
-        if duration is not None:
-            options['alarmDuration'] = duration
-        tapo.setAlarm(True, **options)
+        self._call('arm')
 
     def disarm(self):
-        """Silence the siren first; try every step even if one fails."""
-        tapo = self.tapo
-        errors = []
-        for step in (tapo.stopManualAlarm,
-                     lambda: tapo.setAlarm(False, soundEnabled=True, lightEnabled=False),
-                     lambda: tapo.setMotionDetection(False),
-                     lambda: tapo.setPersonDetection(False)):
+        self._call('disarm')
+
+    def _call(self, action):
+        body = json.dumps({'host': self.host, 'password': self.cloud_password}).encode()
+        request = urllib.request.Request(f'{BRIDGE_URL}/{action}', data=body, method='POST',
+                                         headers={'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(request, timeout=BRIDGE_TIMEOUT) as response:
+                response.read()
+        except urllib.error.HTTPError as err:
             try:
-                step()
-            except Exception as err:
-                if is_auth_error(err):
-                    raise  # every further step would log in again
-                errors.append(err)
-        if errors:
-            raise errors[0]
+                reply = json.loads(err.read() or b'{}')
+            except (ValueError, OSError):
+                reply = {}
+            error = LoginRefused if reply.get('auth') else BridgeError
+            raise error(f"Tapo bridge: {reply.get('error') or err}") from err
+        except socket.timeout as err:
+            raise TimeoutError(f'Tapo bridge did not answer in {BRIDGE_TIMEOUT} s') from err
+        except (urllib.error.URLError, OSError) as err:
+            raise ConnectionError(f'Tapo bridge not reachable at {BRIDGE_URL}: {err}') from err
+
+
+def make_controller(host, cloud_password):
+    return BridgeController(host, cloud_password)

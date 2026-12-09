@@ -92,7 +92,7 @@ The backend is a single Gunicorn process with a gevent WebSocket worker. `Main.p
 | Garage gate | `modules/GarageGate.py` | pulses the gate relay, derives gate state from two contacts |
 | Notifications | `modules/Notification.py` | Pushbullet messages to subscribed users |
 | Cameras | `modules/cameras.py`, `modules/go2rtc.py`, `modules/rtsp_probe.py`, `web/camera/camera.py` | cameras in Setting, registers their streams in go2rtc (at start, on change, every 30 s), connection test, online check |
-| Camera alarm | `modules/camera_alarm.py` | turns each camera's detection and own alarm on/off with its zones or the manual switch, through pytapo in one native thread; retries every 60 s, never raises |
+| Camera alarm | `modules/camera_alarm.py` | turns each camera's detection and own alarm on/off with its zones or the manual switch, through the Tapo bridge (`deploy/tapo-bridge`, recent pytapo in Docker) in one native thread; retries every 60 s, never raises |
 | Temperatures | `modules/LoopReadTemperature.py`, `classes/temperature.py` | polymorphic `TuyaSensor` / `DHT22Sensor`, writes to TempLog when the value changes by more than 0.2 °C |
 | Data access | `modules/database.py`, `modules/query.py` | MariaDB connection and all SQL queries |
 
@@ -188,7 +188,7 @@ docs/screenshots/
 
 ## Running it
 
-Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, MariaDB.
+Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, MariaDB; for the camera alarm also Docker with Compose.
 
 1. **Configuration**: copy `.env.example` to `.env`, fill in the database credentials and generate fresh secrets (commands are in the file). Export the variables in the shell or the systemd service that runs the backend. The backend refuses to start without them.
 2. **Backend**
@@ -208,7 +208,7 @@ Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, M
    ```
    The API and Socket.IO URLs are set in `src/axios.js`, `src/api.js` and `src/socket.js`.
 4. Serve `frontend/dist` and proxy `/api` and `/socket.io` to the backend with nginx, behind HTTPS.
-5. **Cameras** (optional): run `backend/_documents/migrations/2026-12-09_cameras.sql`, install go2rtc as a service with `deploy/go2rtc/` (its config stays read-only and has no streams: Flask registers one per camera through go2rtc's localhost API), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz` or `https://lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands. Cameras are then added in Setting &rarr; Cameras (camera account from the Tapo app, zones, connection test); an existing setup with the garage camera in `go2rtc.env` must add it there again. For the camera alarm run `backend/_documents/migrations/2026-12-09_camera_alarm.sql`, `pip install pytapo==3.3.38`, turn on Third-Party Compatibility in the Tapo app and enter the TP-Link account password in Setting &rarr; Cameras. Newer pytapo versions need python-kasa, which does not run on the Pi's Python 3.9.2, so keep the version from `requirements.txt` and check `python3 -c 'import pytapo'` on the Pi; if the import fails, LufiHome keeps running and the cameras show "alarm kamery nenastaven".
+5. **Cameras** (optional): run `backend/_documents/migrations/2026-12-09_cameras.sql`, install go2rtc as a service with `deploy/go2rtc/` (its config stays read-only and has no streams: Flask registers one per camera through go2rtc's localhost API), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz` or `https://lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands. Cameras are then added in Setting &rarr; Cameras (camera account from the Tapo app, zones, connection test); an existing setup with the garage camera in `go2rtc.env` must add it there again. For the camera alarm run `backend/_documents/migrations/2026-12-09_camera_alarm.sql`, start the Tapo bridge with `docker compose up -d --build` in `deploy/tapo-bridge/`, turn on Third-Party Compatibility in the Tapo app and enter the TP-Link account password in Setting &rarr; Cameras. The bridge runs recent pytapo, whose TPAP login newer camera firmware requires and which needs Python 3.11+ (more than the Pi's 3.9.2), listens on `127.0.0.1:8765` only (`TAPO_BRIDGE_URL` in LufiHome's env changes that) and gets the password from LufiHome with each call. If it is down, LufiHome keeps running and the cameras show "alarm kamery nenastaven"; `docker logs tapo-bridge-tapo-bridge-1` shows each call. An old in-process pytapo can be removed (`pip uninstall pytapo`).
 
 The database schema is not part of the repository yet; the tables above describe what the code expects.
 
