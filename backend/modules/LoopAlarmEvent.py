@@ -51,10 +51,9 @@ def event_alarm_thread():
         sensors = AlarmFunctions.sensorsGlobal
         for sensor in sensors:
             if sensor['DigitalPin'] == channel:
-                if sensor['Type'] == 'pir' or 'remote alarm ON' or 'remote alarm OFF':
-                    sensor['sensorData'] = not GPIO.input(channel)
-                if sensor['Type'] == 'magnet':
-                    sensor['sensorData'] = GPIO.input(channel)
+                # same as AlarmFunctions.get_sensors_state: LOW = active
+                # (motion, button pressed, magnet on the sensor)
+                sensor['sensorData'] = not GPIO.input(channel)
         AlarmFunctions.sensorsGlobal = sensors
         SocketIO_events.broadcast_sensorState(sensors)
 
@@ -111,6 +110,10 @@ def event_alarm_thread():
         for sensor in GPIOpins_sensors:
             GPIO.add_event_detect(
                 sensor['DigitalPin'], GPIO.BOTH, callback=sensor_event_callback, bouncetime=200)
+        try:
+            GarageGate.refresh_gate_state()
+        except Exception as err:  # gate sensors not configured yet
+            print(f'Gate state not refreshed: {err}')
         check_mark = "\033[32m✔️\033[0m"
         print(f'{check_mark}'+'   ' +
               '\033[32mAlarm successfully initialized\033[0m')

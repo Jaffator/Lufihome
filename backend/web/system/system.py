@@ -72,6 +72,13 @@ def gateSwitch():
     return jsonify(result)
 
 
+@system.route('/api/getGateState', methods=['GET'])
+@jwt_required()
+def getGateState():
+    # read both gate sensors now instead of trusting the stored state
+    return jsonify(GarageGate.refresh_gate_state())
+
+
 @system.route('/api/system/deleteUnreadAlarmMsg', methods=['GET', 'POST'])
 @jwt_required()
 def deleteUnreadAlarmMsg():
