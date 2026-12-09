@@ -1,5 +1,5 @@
 from flask import Blueprint, render_template, jsonify, request
-from modules import query, AlarmFunctions, GarageGate
+from modules import query, AlarmFunctions, GarageGate, cameras
 from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 import time
@@ -79,6 +79,9 @@ def logout_all():
     rows = query.get_User(get_jwt_identity())
     if len(rows) > 0:
         query.bump_TokenVersion(rows[0]['UserID'])
+    # nginx checks the login only when a stream opens: restarting go2rtc
+    # closes the streams already running on this user's other devices
+    cameras.restart_streams()
     response = jsonify({"msg": "logged out everywhere"})
     unset_jwt_cookies(response)
     return response

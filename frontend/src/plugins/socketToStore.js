@@ -40,5 +40,9 @@ export default function socketPlugin() {
     socket.on("broadcast_temp", (data) => {
       store.commit("temp/updateData", data);
     });
+    // -------------- to cameras store --------------
+    socket.on("broadcast_cameras", () => {
+      store.dispatch("cameras/fetch");
+    });
   };
 }

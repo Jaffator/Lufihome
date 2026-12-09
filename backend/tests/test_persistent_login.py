@@ -36,8 +36,9 @@ _query.update_User_Pass = lambda passw, userid: None
 _modules = types.ModuleType('modules')
 _modules.__path__ = []
 _modules.query = _query
-for name in ('AlarmFunctions', 'GarageGate', 'Notification', 'LoopAlarmEvent', 'database'):
-    m = types.ModuleType('modules.' + name)
+for name in ('AlarmFunctions', 'GarageGate', 'Notification', 'LoopAlarmEvent', 'database',
+             'cameras', 'go2rtc'):
+    m = mock.MagicMock()
     setattr(_modules, name, m)
     sys.modules['modules.' + name] = m
 sys.modules['modules'] = _modules

@@ -26,7 +26,7 @@ Live instance: [lufihome.cz](https://lufihome.cz) (private, login required)
 - **Wireless remote**: physical ON/OFF remote buttons wired as inputs arm and disarm the whole house without the app.
 - **Live sensors**: magnetic door/window contacts and PIR motion sensors on the Pi's GPIO; every state change is pushed to all open browsers over WebSockets.
 - **Garage gate**: open/close from the phone, two magnetic sensors report *Open / Opening / Closing / Closed*.
-- **Camera**: live view of the garage camera (Tapo C210) with sound on the Dashboard, at home and from outside, through go2rtc behind the same login.
+- **Cameras**: Tapo cameras added in Setting (each with a motion sensor that joins zones), live view with sound in a Dashboard carousel with online/offline state, at home and from outside, through go2rtc behind the same login. Logging out everywhere closes running streams.
 - **Temperatures**: Tuya Wi-Fi thermometers (Tuya Cloud API) and wired DHT22 sensors, stored on change and shown as daily charts (TempLog).
 - **Alarm log**: every triggered sensor is recorded with zone and time, filterable by date, with unread-alarm badges per user.
 - **Push notifications** via Pushbullet to users who opted in.
@@ -91,6 +91,7 @@ The backend is a single Gunicorn process with a gevent WebSocket worker. `Main.p
 | Alarm helpers | `modules/AlarmFunctions.py` | shared state (`arming`, `alert`, sensor cache, queue), secure / unsecure house, confirm beeps |
 | Garage gate | `modules/GarageGate.py` | pulses the gate relay, derives gate state from two contacts |
 | Notifications | `modules/Notification.py` | Pushbullet messages to subscribed users |
+| Cameras | `modules/cameras.py`, `modules/go2rtc.py`, `modules/rtsp_probe.py`, `web/camera/camera.py` | cameras in Setting, registers their streams in go2rtc (at start, on change, every 30 s), connection test, online check |
 | Temperatures | `modules/LoopReadTemperature.py`, `classes/temperature.py` | polymorphic `TuyaSensor` / `DHT22Sensor`, writes to TempLog when the value changes by more than 0.2 °C |
 | Data access | `modules/database.py`, `modules/query.py` | MariaDB connection and all SQL queries |
 
@@ -130,7 +131,7 @@ The physical remote follows the same path: its buttons are inputs of type `remot
 
 Vue 3 single-page app built with Vuetify 3 (Material Design, dark theme, mobile first).
 
-- **Views**: Dashboard (alarm, gate, sensors), TempLog, Events (alarm log), Setting (users, sensors, zones, outputs, night mode, notifications), Edit account, Login.
+- **Views**: Dashboard (alarm, cameras, gate, sensors), TempLog, Events (alarm log), Setting (users, sensors, cameras, zones, outputs, night mode, notifications), Edit account, Login.
 - **State**: Vuex modules `auth`, `alarm`, `sensors`, `events`.
 - **Realtime**: `plugins/socketToStore.js` maps every Socket.IO broadcast to a store commit, so all open devices stay in sync without polling.
 - **API**: axios with credentials; the CSRF token from the cookie is sent in the `X-CSRF-TOKEN` header.
@@ -139,7 +140,8 @@ Vue 3 single-page app built with Vuetify 3 (Material Design, dark theme, mobile 
 
 | Table | Content |
 |---|---|
-| `Sensors` | name, type (`magnet`, `pir`, `remote alarm ON/OFF`, `Tuya`, `DHT22`), GPIO pin or Tuya device id |
+| `Sensors` | name, type (`magnet`, `pir`, `remote alarm ON/OFF`, `Tuya`, `DHT22`, `Tapo` = camera motion without pin), GPIO pin or Tuya device id |
+| `Cameras` | name, address, encrypted camera account, go2rtc stream, its motion sensor |
 | `Areas` | zones and their status (`unsecured`, `secured`, `alert`) |
 | `AreaDefiniton` | which sensors belong to which zone |
 | `Nightmode` | zones armed in night mode |
@@ -148,7 +150,7 @@ Vue 3 single-page app built with Vuetify 3 (Material Design, dark theme, mobile 
 | `UnreadMsg` | unread alarm notifications per user |
 | `TempLog` | temperature history |
 | `Users` | accounts, roles, notification settings |
-| `Setting` | alarm code, delays, encrypted Tuya API credentials, gate sensors |
+| `Setting` | alarm code, delays, encrypted Tuya API credentials and Tapo account password, gate sensors |
 
 ## Tech stack
 
@@ -176,7 +178,7 @@ frontend/
   src/store/           Vuex modules
   src/plugins/         Vuetify, Socket.IO -> store bridge
 deploy/
-  go2rtc/              go2rtc config, env example and systemd unit (camera stream)
+  go2rtc/              go2rtc config and systemd unit (camera streams)
   nginx/               /api/ws proxy to go2rtc with auth_request and Origin check
   wifi/                systemd unit that keeps Wi-Fi power saving off
 docs/screenshots/
@@ -204,7 +206,7 @@ Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, M
    ```
    The API and Socket.IO URLs are set in `src/axios.js`, `src/api.js` and `src/socket.js`.
 4. Serve `frontend/dist` and proxy `/api` and `/socket.io` to the backend with nginx, behind HTTPS.
-5. **Camera** (optional): install go2rtc as a service with `deploy/go2rtc/` (camera credentials go to `/etc/go2rtc/go2rtc.env`, mode 600), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands.
+5. **Cameras** (optional): run `backend/_documents/migrations/2026-12-09_cameras.sql`, install go2rtc as a service with `deploy/go2rtc/` (its config stays read-only and has no streams: Flask registers one per camera through go2rtc's localhost API), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands. Cameras are then added in Setting &rarr; Cameras (camera account from the Tapo app, zones, connection test); an existing setup with the garage camera in `go2rtc.env` must add it there again.
 
 The database schema is not part of the repository yet; the tables above describe what the code expects.
 

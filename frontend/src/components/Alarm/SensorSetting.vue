@@ -53,8 +53,12 @@
           </v-toolbar>
         </template>
         <template v-slot:item.actions="{ item }">
-          <v-icon size="small" class="ml-2" @click="editItem(item)"> mdi-pencil </v-icon>
-          <v-icon size="small" class="ml-2" @click="deleteItem(item)"> mdi-delete </v-icon>
+          <!-- camera motion sensor: edited and deleted with its camera (Kamery) -->
+          <v-icon v-if="item.Type === 'Tapo'" size="small" class="ml-2" icon="mdi-cctv" title="Upravuje se v kartě Kamery"></v-icon>
+          <template v-else>
+            <v-icon size="small" class="ml-2" @click="editItem(item)"> mdi-pencil </v-icon>
+            <v-icon size="small" class="ml-2" @click="deleteItem(item)"> mdi-delete </v-icon>
+          </template>
         </template>
         <template v-slot:footer> </template>
       </v-data-table>

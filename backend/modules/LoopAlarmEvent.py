@@ -31,14 +31,15 @@ def event_alarm_thread():
             AlarmFunctions.arming = False
             AlarmFunctions.confirmBeep('armed')
 
-    def __alert(sensorPin, areaID):
+    def __alert(sensorID, areaID):
+        # by SensorID: camera motion sensors (slice #17) have no GPIO pin
         AlarmFunctions.alert = True
         areaName = query.get_AreaName_byID(areaID)[0]['AreaName']
-        sensorName = query.get_sensor_name_by_pin(sensorPin)
+        sensorName = query.get_sensor_name_by_id(sensorID)
         Notification.send_notification(
             'all', Notification.alert, f'Area: {areaName} \nSensor: {sensorName} \n{time.ctime()}')
         query.set_Actual_areaStatus(areaID, 'alert')
-        query.set_Alert_Log(sensorPin)
+        query.set_Alert_Log(sensorID, areaID)
         AlarmFunctions.set_unread_msg('alarm', True)
         SocketIO_events.broadcast_updatedAlarmEvent()
         SocketIO_events.broadcast_updatedAreas()
@@ -67,7 +68,7 @@ def event_alarm_thread():
                     # if area with event sensor secured that raise ALARM
                     if query.get_AreaStatus_byID(areaDef['AreaID'])[0][0] == 'secured':
                         # trigger alarm
-                        __alert(channel, areaDef['AreaID'])
+                        __alert(sensorID, areaDef['AreaID'])
                         break
 
         # ----------------- check PIR sensors -----------------
@@ -87,7 +88,7 @@ def event_alarm_thread():
                     # if area with event sensor secured that raise ALARM
                     if query.get_AreaStatus_byID(areaDef['AreaID'])[0][0] == 'secured':
                         # trigger alarm
-                        __alert(channel, areaDef['AreaID'])
+                        __alert(sensorID, areaDef['AreaID'])
                         break
 
     def init_Alarm():
