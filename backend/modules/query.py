@@ -12,10 +12,10 @@ def write_temp(sensorID, temp):
 def set_newArea(AreaName):
     # Create new area in DB
     database.write_query(
-        "INSERT INTO Areas (AreaName) VALUES ('%s')" % AreaName, None)
+        "INSERT INTO Areas (AreaName) VALUES (%s)", (AreaName,))
     # Get ID of new created area
     newAreaID = database.read_query(
-        """SELECT AreaID FROM Areas Where AreaName = '%s';""" % AreaName)[0][0]
+        "SELECT AreaID FROM Areas Where AreaName = %s", False, (AreaName,))[0][0]
     return newAreaID
 
 
@@ -72,7 +72,7 @@ def set_newOutput(name, type, pin):
 
 def delete_Output(id):
     database.write_query(
-        "DELETE FROM Outputs WHERE OutputID=%s" % id, None)
+        "DELETE FROM Outputs WHERE OutputID=%s", (id,))
 
 
 def delete_User(userid):
@@ -84,17 +84,17 @@ def delete_User(userid):
 
 def delete_AreaDef(AreaID):
     database.write_query(
-        "DELETE FROM AreaDefiniton WHERE AreaID=%s" % AreaID, None)
+        "DELETE FROM AreaDefiniton WHERE AreaID=%s", (AreaID,))
 
 
 def delete_Area(id):
     database.write_query(
-        "DELETE FROM Areas WHERE AreaID=%s" % id, None)
+        "DELETE FROM Areas WHERE AreaID=%s", (id,))
 
 
 def delete_Sensor(id):
     database.write_query(
-        "DELETE FROM Sensors WHERE SensorID=%s" % id, None)
+        "DELETE FROM Sensors WHERE SensorID=%s", (id,))
 
 
 def set_Alert_Log(sensorID, areaID, cameraID=None):
@@ -202,13 +202,13 @@ def delete_all_Nightmode():
 
 def delete_area_Nightmode(AreaID):
     result = database.write_query(
-        "DELETE FROM Nightmode WHERE AreaID=%s" % AreaID, None)
+        "DELETE FROM Nightmode WHERE AreaID=%s", (AreaID,))
     return result
 
 
 def set_Nightmode(AreaID):
     result = database.write_query(
-        "INSERT INTO Nightmode (AreaID) VALUES ('%s')" % AreaID, None)
+        "INSERT INTO Nightmode (AreaID) VALUES (%s)", (AreaID,))
     return result
 
 # -------------------------- read query --------------------------
@@ -216,13 +216,13 @@ def set_Nightmode(AreaID):
 
 def get_last_temp(sensorID: int):
     result = database.read_query(
-        "SELECT * FROM TempLog WHERE SensorID=%s ORDER BY DateTime DESC LIMIT 1;" % sensorID, True)
+        "SELECT * FROM TempLog WHERE SensorID=%s ORDER BY DateTime DESC LIMIT 1", True, (sensorID,))
     return result[0]
 
 
 def get_temp_record(sensorID: int):
     result = database.read_query(
-        "SELECT * FROM TempLog WHERE SensorID=%s AND DateTime >= NOW() - INTERVAL 12 HOUR;" % sensorID, True)
+        "SELECT * FROM TempLog WHERE SensorID=%s AND DateTime >= NOW() - INTERVAL 12 HOUR", True, (sensorID,))
     return result
 
 
@@ -244,7 +244,7 @@ def get_AllOutputs():
 
 def get_Outputs(Name):
     result = database.read_query(
-        "SELECT * FROM Outputs WHERE Name = '%s'" % Name, True)
+        "SELECT * FROM Outputs WHERE Name = %s", True, (Name,))
     return result
 
 
@@ -260,26 +260,26 @@ def set_unreadMsg(username, type, eventID):
 
 def get_unreadMsg(username, type):
     result = database.read_query(
-        "SELECT COUNT(*) FROM UnreadMsg WHERE userName='%s' AND type='%s'" % (username, type), True)
+        "SELECT COUNT(*) FROM UnreadMsg WHERE userName=%s AND type=%s", True, (username, type))
     return result[0]["COUNT(*)"]
 
 
 def get_unreadMsg_dates(username, type):
     result = database.read_query(
-        "SELECT TimeStamp FROM AlarmEventLog WHERE AlarmEventID IN (SELECT eventID FROM UnreadMsg WHERE userName = '%s' AND type='%s')" % (username, type), True)
+        "SELECT TimeStamp FROM AlarmEventLog WHERE AlarmEventID IN (SELECT eventID FROM UnreadMsg WHERE userName = %s AND type=%s)", True, (username, type))
     return result
 
 
 def delete_unreadAlarmMsg(username, type):
     database.write_query(
-        "DELETE FROM UnreadMsg WHERE userName ='%s' AND type='%s' " % (username, type), None)
+        "DELETE FROM UnreadMsg WHERE userName = %s AND type = %s", (username, type))
 
 
 def get_AlarmLog(startDate, endDate):
     # startDate = "2023-07-15 00:00:00"
     # endDate = "2023-07-30 00:00:00"
     result = database.read_query(
-        "SELECT * FROM AlarmEventLog WHERE TimeStamp BETWEEN '%s' AND '%s' ORDER BY TimeStamp DESC" % (startDate, endDate), True)
+        "SELECT * FROM AlarmEventLog WHERE TimeStamp BETWEEN %s AND %s ORDER BY TimeStamp DESC", True, (startDate, endDate))
     return result
 
 
@@ -300,7 +300,7 @@ def get_AreasStatus():
 
 def get_Setting(settingName):
     result = database.read_query(
-        """SELECT * FROM Setting WHERE Name = '%s';""" % settingName, True)
+        "SELECT * FROM Setting WHERE Name = %s", True, (settingName,))
     return result
 
 
@@ -333,13 +333,13 @@ def get_AreasName():
 
 def get_AreaName_byID(AreaID):
     result = database.read_query(
-        "SELECT AreaName FROM `Areas` WHERE AreaID = '%s'" % AreaID, True)
+        "SELECT AreaName FROM `Areas` WHERE AreaID = %s", True, (AreaID,))
     return result
 
 
 def get_AreaStatus_byID(AreaID):
     result = database.read_query(
-        "SELECT Status FROM `Areas` WHERE AreaID = '%s'" % AreaID)
+        "SELECT Status FROM `Areas` WHERE AreaID = %s", False, (AreaID,))
     return result
 
 
@@ -372,44 +372,44 @@ def get_AreaName_by_pin(pin_number):
     result = database.read_query(
         """SELECT AreaName FROM Areas Where AreaID IN
             (SELECT AreaID FROM AreaDefiniton WHERE SensorID IN
-            (SELECT SensorID FROM Sensors WHERE DigitalPin = '%s'));""" % pin_number, None)
+            (SELECT SensorID FROM Sensors WHERE DigitalPin = %s))""", False, (pin_number,))
     return result[0][0]
 
 
 def get_areaID_by_pin(pin_number):
     result = database.read_query("""SELECT AreaID FROM Areas Where AreaID IN
             (SELECT AreaID FROM AreaDefiniton WHERE SensorID IN
-            (SELECT SensorID FROM Sensors WHERE DigitalPin = '%s'))""" % pin_number, None)
+            (SELECT SensorID FROM Sensors WHERE DigitalPin = %s))""", False, (pin_number,))
     return result[0][0]
 
 
 def get_sensor_name_by_pin(pin_number):
     result = database.read_query(
-        "SELECT Name FROM Sensors Where DigitalPin = '%s'" % pin_number, True)
+        "SELECT Name FROM Sensors Where DigitalPin = %s", True, (pin_number,))
     return result[0]['Name']
 
 
 def get_sensor_type_by_pin(pin_number):
     result = database.read_query(
-        "SELECT Type FROM Sensors Where DigitalPin = '%s'" % pin_number, True)
+        "SELECT Type FROM Sensors Where DigitalPin = %s", True, (pin_number,))
     return result[0]['Type']
 
 
 def get_pin_by_sensorName(SensorName):
     result = database.read_query(
-        """SELECT DigitalPin FROM Sensors Where Name = '%s';""" % SensorName, None)
+        "SELECT DigitalPin FROM Sensors Where Name = %s", False, (SensorName,))
     return result[0][0]
 
 
 def get_pin_by_sensorID(sensorID):
     result = database.read_query(
-        "SELECT DigitalPin FROM Sensors WHERE SensorID = %d;" % int(sensorID), True)
+        "SELECT DigitalPin FROM Sensors WHERE SensorID = %s", True, (int(sensorID),))
     return result[0]['DigitalPin']
 
 
 def get_sensorID_by_pin(pin_number):
     result = database.read_query(
-        """SELECT SensorID FROM Sensors Where DigitalPin = '%s';""" % pin_number, True)
+        "SELECT SensorID FROM Sensors Where DigitalPin = %s", True, (pin_number,))
     return result[0]
 
 
@@ -427,13 +427,13 @@ def get_sensor_type_by_id(sensorID):
 
 def get_sensorID_by_name(name):
     result = database.read_query(
-        """SELECT SensorID FROM Sensors Where Name = '%s';""" % name, None)
+        "SELECT SensorID FROM Sensors Where Name = %s", False, (name,))
     return result[0][0]
 
 
 def get_sensor_by_type(type):
     result = database.read_query(
-        """SELECT * FROM Sensors Where Type = '%s';""" % type, True)
+        "SELECT * FROM Sensors Where Type = %s", True, (type,))
     return result
 
 
@@ -441,7 +441,7 @@ def get_sensorsNames_AreasDefition(AreaName):
     result = database.convertListOfTuplesto_List(database.read_query(
         """SELECT Name FROM Sensors Where SensorId IN
             (SELECT SensorID FROM AreaDefiniton WHERE AreaID IN
-            (SELECT AreaID FROM Areas WHERE AreaName = '%s'));""" % AreaName, None))
+            (SELECT AreaID FROM Areas WHERE AreaName = %s))""", False, (AreaName,)))
     return result
 
 
@@ -464,7 +464,7 @@ def get_allUsers():
 
 def get_User(userName):
     result = database.read_query(
-        "SELECT * FROM Users WHERE UserName = '%s'" % userName, True)
+        "SELECT * FROM Users WHERE UserName = %s", True, (userName,))
     return result
 
 # def update_Area(name, id):

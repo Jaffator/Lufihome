@@ -138,7 +138,7 @@ export default {
     },
     openGate() {
       axios
-        .get("/gateSwitch")
+        .post("/gateSwitch")
         .then((response) => {
           if (response.data != true) {
             this.ShowErrorDialog(response.data, true);

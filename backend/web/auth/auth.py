@@ -87,7 +87,7 @@ def logout_all():
     return response
 
 
-@auth.route('/api/auth/login', methods=['GET', 'POST'])
+@auth.route('/api/auth/login', methods=['POST'])
 def login():
     data = request.json
     password = data['password']
@@ -105,7 +105,7 @@ def login():
     return response, 201
 
 
-@auth.route("/api/auth/logout", methods=['GET', 'POST'])
+@auth.route('/api/auth/logout', methods=['POST'])
 def logout():
     response = jsonify({"msg": "logout successful"})
     unset_jwt_cookies(response)
