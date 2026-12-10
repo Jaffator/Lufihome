@@ -1,7 +1,6 @@
 import RPi.GPIO as GPIO
 from modules import query, AlarmFunctions, Notification, GarageGate
 from web import SocketIO_events
-import time
 from queue import Queue
 from datetime import datetime
 
@@ -18,13 +17,16 @@ def alert(sensorID, areaID):
     AlarmFunctions.alert = True
     areaName = query.get_AreaName_byID(areaID)[0]['AreaName']
     sensorName = query.get_sensor_name_by_id(sensorID)
-    Notification.send_notification(
-        'all', Notification.alert, f'Area: {areaName} \nSensor: {sensorName} \n{time.ctime()}')
     query.set_Actual_areaStatus(areaID, 'alert')
-    query.set_Alert_Log(sensorID, areaID)
+    eventID = query.set_Alert_Log(sensorID, areaID)
     AlarmFunctions.set_unread_msg('alarm', True)
     SocketIO_events.broadcast_updatedAlarmEvent()
     SocketIO_events.broadcast_updatedAreas()
+    try:  # Web Push (#18); tapping it opens this alarm
+        camera = next((c for c in query.get_Cameras() if c['SensorID'] == sensorID), None)
+        Notification.alarm(eventID, areaName, sensorName, camera['Name'] if camera else None)
+    except Exception as err:
+        print(f'Alarm notification not sent: {err!r}')
 
 
 def event_alarm_thread():

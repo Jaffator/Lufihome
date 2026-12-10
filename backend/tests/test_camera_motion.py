@@ -5,6 +5,7 @@ Notification are mocks there, the camera's ONVIF pull point is a script.
 Run from backend/: python -m unittest tests.test_camera_motion
 """
 import unittest
+from datetime import datetime
 from unittest import mock
 
 from tests.test_cameras_api import DB, CamerasApiBase, SocketIO_events
@@ -116,13 +117,13 @@ class MotionTest(CamerasApiBase):
         self.reachable(False)
         self.check()
         self.check(60)
-        Notification.send_notification.assert_not_called()
+        Notification.camera_offline.assert_not_called()
         self.check(61)
-        Notification.send_notification.assert_called_once()
-        recipient, header, text = Notification.send_notification.call_args[0]
-        self.assertEqual((recipient, header), ('all', Notification.alert))
-        self.assertIn('Garáž', text)
-        self.assertIn('offline', text)
+        Notification.camera_offline.assert_called_once()
+        name, since = Notification.camera_offline.call_args[0]
+        self.assertEqual(name, 'Garáž')
+        # since = when it went down (121 s ago), shown as "od HH:MM"
+        self.assertAlmostEqual((datetime.now() - since).total_seconds(), 121, delta=5)
         self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline')])
         LoopAlarmEvent.alert.assert_not_called()  # a warning, not an alarm
 
@@ -133,7 +134,7 @@ class MotionTest(CamerasApiBase):
         self.check(130)
         self.check(30)
         self.check(300)
-        self.assertEqual(Notification.send_notification.call_count, 1)
+        self.assertEqual(Notification.camera_offline.call_count, 1)
 
     def test_back_online_is_logged_and_sent(self):
         DB['areas'][3]['Status'] = 'secured'
@@ -144,8 +145,8 @@ class MotionTest(CamerasApiBase):
         self.check(30)
         self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline'),
                                             (self.cid, camera_motion.LOG_USER, 'online')])
-        text = Notification.send_notification.call_args[0][2]
-        self.assertIn('online', text)
+        Notification.camera_online.assert_called_once()
+        self.assertEqual(Notification.camera_online.call_args[0][0], 'Garáž')
 
     def test_camera_that_does_not_guard_is_only_logged(self):
         self.reachable(False)
@@ -153,7 +154,8 @@ class MotionTest(CamerasApiBase):
         self.check(130)
         self.reachable(True)
         self.check(30)
-        Notification.send_notification.assert_not_called()  # #8: not guarding = UI and log only
+        Notification.camera_offline.assert_not_called()  # #8: not guarding = UI and log only
+        Notification.camera_online.assert_not_called()
         self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline'),
                                             (self.cid, camera_motion.LOG_USER, 'online')])
 
@@ -165,7 +167,8 @@ class MotionTest(CamerasApiBase):
         DB['areas'][3]['Status'] = 'unsecured'  # disarmed meanwhile
         self.reachable(True)
         self.check(30)
-        self.assertEqual(Notification.send_notification.call_count, 2)
+        Notification.camera_offline.assert_called_once()
+        Notification.camera_online.assert_called_once()
 
     def test_short_outage_is_not_reported(self):
         self.reachable(False)
@@ -176,18 +179,18 @@ class MotionTest(CamerasApiBase):
         self.reachable(False)
         self.check(30)
         self.check(90)
-        Notification.send_notification.assert_not_called()
+        Notification.camera_offline.assert_not_called()
         self.assertEqual(DB['camera_log'], [])
 
     def test_check_survives_errors(self):
         DB['areas'][3]['Status'] = 'secured'
         self.reachable(False)
         self.check()
-        Notification.send_notification.side_effect = RuntimeError('pushbullet down')
+        Notification.camera_offline.side_effect = RuntimeError('push down')
         try:
             self.check(130)
         finally:
-            Notification.send_notification.side_effect = None
+            Notification.camera_offline.side_effect = None
         self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline')])
 
 

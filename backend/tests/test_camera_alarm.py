@@ -9,7 +9,7 @@ from unittest import mock
 
 from tests.test_cameras_api import DB, CamerasApiBase, SocketIO_events
 
-from modules import camera_alarm  # noqa: E402
+from modules import Notification, camera_alarm  # noqa: E402
 
 
 class FakeController:
@@ -55,6 +55,7 @@ class CameraAlarmTest(CamerasApiBase):
             p.start()
             self.addCleanup(p.stop)
         camera_alarm.reset()
+        Notification.reset_mock()
         self.post('/api/cameras/tapoAccount', {'Password': 'cloud-secret'})
 
     # ---------------- helpers ----------------
@@ -184,6 +185,57 @@ class CameraAlarmTest(CamerasApiBase):
         self.assertEqual(self.guard(999, True).status_code, 400)
         cid = self.add()
         self.assertEqual(self.guard(cid, 'yes').status_code, 400)
+
+    # ---------------- notifications (#18) ----------------
+    def test_manual_switch_sends_info(self):
+        cid = self.add()
+        self.guard(cid, True)
+        Notification.camera_guard.assert_called_once_with('Garáž', True)
+        self.guard(cid, False)
+        Notification.camera_guard.assert_called_with('Garáž', False)
+
+    def test_securing_zones_sends_armed_info(self):
+        self.secure(3)
+        Notification.zones_changed.assert_called_once_with({1: 'unsecured', 2: 'unsecured', 3: 'unsecured'})
+
+    def test_camera_alarm_that_cannot_be_armed_is_an_arming_failure_once(self):
+        self.add()
+        self.secure(3)
+        self.down = True
+        camera_alarm.reconcile()
+        camera_alarm.reconcile()
+        Notification.arm_failed.assert_called_once()
+        self.assertIn('Garáž', Notification.arm_failed.call_args[0][0])
+        self.down = False
+        camera_alarm.reconcile()  # works again
+        self.unsecure(3)
+        camera_alarm.reconcile()
+        self.secure(3)
+        self.down = True
+        camera_alarm.reconcile()  # fails again: a new failure
+        self.assertEqual(Notification.arm_failed.call_count, 2)
+
+    def test_camera_switched_on_by_hand_that_fails_is_no_arming_failure(self):
+        cid = self.add()
+        self.down = True
+        self.guard(cid, True)
+        camera_alarm.reconcile()
+        Notification.arm_failed.assert_not_called()
+        self.assertTrue(self.state(cid)['guardFailed'])
+
+    def test_failed_disarm_is_no_arming_failure(self):
+        self.add()
+        self.down = True
+        camera_alarm.reconcile()
+        Notification.arm_failed.assert_not_called()
+
+    def test_missing_tapo_password_when_camera_should_guard_is_an_arming_failure(self):
+        self.add()
+        DB['settings']['TapoCloudPassword'] = ''
+        self.secure(3)
+        camera_alarm.reconcile()
+        camera_alarm.reconcile()
+        Notification.arm_failed.assert_called_once()
 
     # ---------------- failures never take LufiHome down ----------------
     def test_camera_down_is_retried_and_reported(self):

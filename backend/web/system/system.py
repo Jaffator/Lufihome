@@ -149,12 +149,18 @@ def deleteUser():
     return jsonify(result)
 
 
+def _switch(data, name, default):
+    """Notification switch NotifyAlert / NotifyInfo as 0/1 (default when missing)."""
+    return int(bool(data.get(name, default)))
+
+
 @system.route('/api/updateUser', methods=['GET', 'POST'])
 @jwt_required()
 def updateUser():
     try:
-        query.update_User(request.json['UserName'], request.json['email'], request.json['PushBulletToken'],
-                          request.json['SendMsg'], request.json['AccountType'], request.json['UserID'])
+        query.update_User(request.json['UserName'], request.json['email'],
+                          _switch(request.json, 'NotifyAlert', True), _switch(request.json, 'NotifyInfo', False),
+                          request.json['AccountType'], request.json['UserID'])
     except Exception as err:
         response = jsonify({'msg': 'Error when update User'})
         return response, 400
@@ -180,8 +186,9 @@ def updateUserPass():
 def newUser():
     passw = generate_password_hash(request.json['Pass'])
     try:
-        query.set_newUser(request.json['UserName'], request.json['Email'], request.json['PushBulletToken'], passw,
-                          request.json['SendMsg'], request.json['AccountType'])
+        query.set_newUser(request.json['UserName'], request.json['Email'], passw,
+                          _switch(request.json, 'NotifyAlert', True), _switch(request.json, 'NotifyInfo', False),
+                          request.json['AccountType'])
     except Exception as err:
         response = jsonify({'msg': 'User was not created'})
         return response, 400
@@ -254,8 +261,10 @@ def getSensorsState():
 @ jwt_required()
 def getUsers():
     result = query.get_allUsers()
+    devices = query.get_PushSubscription_counts()
     for item in result:
         item['Pass'] = ""
+        item['Devices'] = devices.get(item['UserID'], 0)  # admin sees only how many
     return jsonify(result)
 
 @ system.route('/api/getTempData', methods=['GET', 'POST'])

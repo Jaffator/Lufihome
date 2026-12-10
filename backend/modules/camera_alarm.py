@@ -28,7 +28,7 @@ import time
 import urllib.error
 import urllib.request
 
-from modules import cameras, query
+from modules import Notification, cameras, query
 
 GUARDED = ('secured', 'alert')
 RESYNC_SECONDS = 60
@@ -41,6 +41,7 @@ _wake = threading.Event()
 _lock = threading.Lock()
 _applied = {}  # CameraID -> (guard, host, cloud password) last set on the camera
 _failed = set()  # CameraIDs whose last attempt failed
+_arm_failure_sent = set()  # CameraIDs whose failure to guard was notified (#18)
 _controllers = {}  # CameraID -> ((host, cloud password), controller)
 _auth_refused = {}  # CameraID -> ((host, cloud password), monotonic time of the refusal)
 _pool = None
@@ -102,6 +103,7 @@ def set_manual(cameraID, guard, userName):
     query.set_Camera_ManualOverride(camera['CameraID'], 1 if guard else 0)
     query.insert_CameraLog(camera['CameraID'], userName, 'on' if guard else 'off')
     print(f"Camera {camera['Name']}: guarding switched {'on' if guard else 'off'} by {userName}")
+    Notification.camera_guard(camera['Name'], guard)
     request_sync()
     _broadcast()
 
@@ -122,6 +124,7 @@ def reset():
     """Forget what was applied (tests, or after the Tapo password changed)."""
     _applied.clear()
     _failed.clear()
+    _arm_failure_sent.clear()
     _controllers.clear()
     _auth_refused.clear()
 
@@ -172,19 +175,22 @@ def reconcile():
                 _controllers.pop(cid, None)
                 _auth_refused.pop(cid, None)
         _failed.intersection_update(known)
+        _arm_failure_sent.intersection_update(known)
         for camera in cams:
             cid = camera['CameraID']
-            if password is None:
-                _failed.add(cid)  # the TP-Link password is not set in Setting
-                continue
             guard = wants_guard(camera, statuses)
+            if not guard:
+                _arm_failure_sent.discard(cid)  # the next arming may be reported again
+            if password is None:
+                _fail(camera, guard, 'není zadané heslo k účtu Tapo')  # set in Setting
+                continue
             target = (guard, camera['Host'], password)
             if _applied.get(cid) == target:
                 continue
             login = (camera['Host'], password)
             refused = _auth_refused.get(cid)
             if refused and refused[0] == login and time.monotonic() - refused[1] < AUTH_RETRY_SECONDS:
-                _failed.add(cid)
+                _fail(camera, guard, 'kamera odmítla přihlášení')
                 continue
             try:
                 controller = _controller(camera, password)
@@ -197,11 +203,24 @@ def reconcile():
                           " or after the TP-Link password changes")
                 _applied.pop(cid, None)
                 _controllers.pop(cid, None)  # log in again next time
-                _failed.add(cid)
+                _fail(camera, guard, 'kamera nebo Tapo bridge neodpovídá'
+                      if not is_auth_error(err) else 'kamera odmítla přihlášení')
                 continue
             _applied[cid] = target
             _failed.discard(cid)
+            _arm_failure_sent.discard(cid)
             _auth_refused.pop(cid, None)
+
+
+def _fail(camera, guard, reason):
+    """Remember the failure; a camera whose zone is armed but which cannot
+    guard is an arming failure, sent once until the camera works again. A
+    camera switched on by hand only shows guardFailed: nothing was armed."""
+    cid = camera['CameraID']
+    if guard and camera.get('ManualOverride') is None and cid not in _arm_failure_sent:
+        _arm_failure_sent.add(cid)
+        Notification.arm_failed(f"Alarm kamery {camera['Name']} se nepodařilo zapnout: {reason}.")
+    _failed.add(cid)
 
 
 def alarm_loop():

@@ -31,9 +31,10 @@ def set_newSensor(name, type, pin, deviceID):
     return result
 
 
-def set_newUser(username: str, email: str, pushToken: str, passw, sendmsg: str, accounType: str):
+def set_newUser(username: str, email: str, passw, notifyAlert: int, notifyInfo: int, accounType: str):
     database.write_query(
-        "INSERT INTO Users (UserName,email,PushBulletToken,Pass,SendMsg,AccountType) VALUES (%s,%s, %s, %s, %s, %s)", (username, email, pushToken, passw, sendmsg, accounType))
+        "INSERT INTO Users (UserName,email,Pass,NotifyAlert,NotifyInfo,AccountType) VALUES (%s, %s, %s, %s, %s, %s)",
+        (username, email, passw, notifyAlert, notifyInfo, accounType))
 
 
 def update_Sensor(name, type, pin, id):
@@ -53,9 +54,10 @@ def bump_TokenVersion(userid):
         "UPDATE Users SET TokenVersion = TokenVersion + 1 WHERE UserID=(%s)", (userid,))
 
 
-def update_User(name, email, pushtoken, sendmsg, accounttype, userid):
+def update_User(name, email, notifyAlert, notifyInfo, accounttype, userid):
     database.write_query(
-        "UPDATE Users SET UserName=(%s),email=(%s),PushBulletToken=(%s),SendMsg=(%s),AccountType=(%s) WHERE UserID=(%s)", (name, email, pushtoken, sendmsg, accounttype, userid))
+        "UPDATE Users SET UserName=(%s),email=(%s),NotifyAlert=(%s),NotifyInfo=(%s),AccountType=(%s) WHERE UserID=(%s)",
+        (name, email, notifyAlert, notifyInfo, accounttype, userid))
 
 
 def update_Output(name, type, pin, id):
@@ -75,7 +77,9 @@ def delete_Output(id):
 
 def delete_User(userid):
     database.write_query(
-        "DELETE FROM Users WHERE UserID=%s" % userid, None)
+        "DELETE FROM PushSubscriptions WHERE UserID=%s", (userid,))
+    database.write_query(
+        "DELETE FROM Users WHERE UserID=%s", (userid,))
 
 
 def delete_AreaDef(AreaID):
@@ -94,8 +98,9 @@ def delete_Sensor(id):
 
 
 def set_Alert_Log(sensorID, areaID):
+    """Log an alarm; returns its AlarmEventID (the notification opens it)."""
     # by SensorID, not by pin: camera motion sensors have no GPIO pin
-    database.write_query(
+    return database.insert_query(
         """INSERT INTO AlarmEventLog(AreaName, SensorName, TimeStamp) VALUES
         ((SELECT AreaName FROM Areas WHERE AreaID = %s),
         (SELECT Name FROM Sensors WHERE SensorID = %s), CURRENT_TIMESTAMP())""", (areaID, sensorID))
@@ -470,3 +475,43 @@ def insert_CameraLog(cameraID, userName, action):
         """INSERT INTO CameraLog (CameraID, CameraName, UserName, Action, TimeStamp)
         VALUES (%s, (SELECT Name FROM Cameras WHERE CameraID = %s), %s, %s, CURRENT_TIMESTAMP())""",
         (cameraID, cameraID, userName, action))
+
+
+# -------------------------- Web Push devices (issue #18) --------------------------
+
+
+def get_PushSubscriptions_by_user(userID):
+    return database.read_query(
+        "SELECT * FROM PushSubscriptions WHERE UserID = %s ORDER BY Id", True, (userID,))
+
+
+def get_PushSubscription_counts():
+    """{UserID: number of devices}"""
+    rows = database.read_query(
+        "SELECT UserID, COUNT(*) AS N FROM PushSubscriptions GROUP BY UserID", True)
+    return {r['UserID']: r['N'] for r in rows}
+
+
+def upsert_PushSubscription(userID, endpoint, p256dh, auth, deviceName):
+    """The same browser subscribing again updates its row (and moves to userID)."""
+    database.write_query(
+        """INSERT INTO PushSubscriptions (UserID, Endpoint, P256dh, Auth, DeviceName, CreatedAt)
+        VALUES (%s, %s, %s, %s, %s, CURRENT_TIMESTAMP())
+        ON DUPLICATE KEY UPDATE UserID = VALUES(UserID), P256dh = VALUES(P256dh),
+        Auth = VALUES(Auth), DeviceName = VALUES(DeviceName)""",
+        (userID, endpoint, p256dh, auth, deviceName))
+
+
+def delete_PushSubscription(subID, userID):
+    database.write_query(
+        "DELETE FROM PushSubscriptions WHERE Id = %s AND UserID = %s", (subID, userID))
+
+
+def delete_PushSubscription_by_endpoint(endpoint):
+    database.write_query(
+        "DELETE FROM PushSubscriptions WHERE Endpoint = %s", (endpoint,))
+
+
+def set_PushSubscription_success(endpoint, when):
+    database.write_query(
+        "UPDATE PushSubscriptions SET LastSuccessAt = %s WHERE Endpoint = %s", (when, endpoint))

@@ -1,5 +1,5 @@
 import RPi.GPIO as GPIO
-from modules import query, camera_alarm
+from modules import query, camera_alarm, Notification
 import time
 from web import SocketIO_events
 from queue import Queue
@@ -97,6 +97,7 @@ def secure_all_house():
     SocketIO_events.broadcast_houseall(True)
     SocketIO_events.broadcast_updatedAreas()
     camera_alarm.zones_changed(before)
+    Notification.zones_changed(before)
     print('----- Armed  -----')
 
 
@@ -119,6 +120,7 @@ def unsecure_all_house():
     SocketIO_events.broadcast_houseall(False)
     SocketIO_events.broadcast_updatedAreas()
     camera_alarm.zones_changed(before)
+    Notification.zones_changed(before)
     confirmBeep('disarmed')
     print('----- Disarmed  -----')
 

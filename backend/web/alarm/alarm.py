@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 from copy import deepcopy
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions, LoopAlarmEvent, cameras, camera_alarm
+from modules import query, AlarmFunctions, LoopAlarmEvent, Notification, cameras, camera_alarm
 import time
 from web import SocketIO_events
 from flask_jwt_extended import create_access_token
@@ -351,6 +351,7 @@ def updateAreas():
         SocketIO_events.broadcast_updatedAreas()
     # cameras of zones secured / unsecured follow them (#16)
     camera_alarm.zones_changed(before)
+    Notification.zones_changed(before)  # 🔒 / 🔓 info (#18)
     return jsonify(result)
 
 

@@ -9,6 +9,6 @@ gunicorn
 mariadb
 cryptography
 psutil
-pushbullet.py
+pywebpush
 tuya-connector-python
 RPi.GPIO

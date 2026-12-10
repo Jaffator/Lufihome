@@ -25,7 +25,7 @@ camera.
 """
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from modules import LoopAlarmEvent, Notification, camera_alarm, cameras, onvif_events, query, rtsp_probe
 
@@ -238,20 +238,21 @@ def check_online():
             _down_since.pop(cid, None)
             if cid in _reported_offline:
                 notify = _reported_offline.pop(cid)
-                _report(camera, 'online', f"Kamera {camera['Name']} je zase online.", notify)
+                _report(camera, 'online', lambda: Notification.camera_online(camera['Name'], datetime.now()), notify)
             continue
         since = _down_since.setdefault(cid, now)
         if now - since >= OFFLINE_SECONDS and cid not in _reported_offline:
             notify = camera_alarm.wants_guard(camera, statuses)
             _reported_offline[cid] = notify
-            _report(camera, 'offline', f"Kamera {camera['Name']} je offline (nedostupná přes 2 minuty).", notify)
+            went_down = datetime.now() - timedelta(seconds=now - since)
+            _report(camera, 'offline', lambda: Notification.camera_offline(camera['Name'], went_down), notify)
 
 
-def _report(camera, action, text, notify):
+def _report(camera, action, send, notify):
     print(f"Camera {camera['Name']}: {action}")
     steps = [lambda: query.insert_CameraLog(camera['CameraID'], LOG_USER, action), _broadcast]
     if notify:
-        steps.insert(1, lambda: Notification.send_notification('all', Notification.alert, text))
+        steps.insert(1, send)
     for step in steps:
         try:
             step()
