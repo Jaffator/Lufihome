@@ -214,15 +214,22 @@ def set_Nightmode(AreaID):
 # -------------------------- read query --------------------------
 
 
+# Temperature is a FLOAT column: a parametrized query reads it in the binary
+# protocol as single precision (19.9 -> 19.899999618...), so round it in SQL.
+_TEMPLOG_COLUMNS = "TempLogID, SensorID, DateTime, ROUND(Temperature, 2) AS Temperature"
+
+
 def get_last_temp(sensorID: int):
     result = database.read_query(
-        "SELECT * FROM TempLog WHERE SensorID=%s ORDER BY DateTime DESC LIMIT 1", True, (sensorID,))
+        "SELECT " + _TEMPLOG_COLUMNS + " FROM TempLog WHERE SensorID=%s ORDER BY DateTime DESC LIMIT 1",
+        True, (sensorID,))
     return result[0]
 
 
 def get_temp_record(sensorID: int):
     result = database.read_query(
-        "SELECT * FROM TempLog WHERE SensorID=%s AND DateTime >= NOW() - INTERVAL 12 HOUR", True, (sensorID,))
+        "SELECT " + _TEMPLOG_COLUMNS + " FROM TempLog WHERE SensorID=%s AND DateTime >= NOW() - INTERVAL 12 HOUR",
+        True, (sensorID,))
     return result
 
 
