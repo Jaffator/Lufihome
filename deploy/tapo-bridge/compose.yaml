@@ -1,0 +1,21 @@
+# Tapo bridge for the camera alarm (issue #23). On the Pi, from this folder:
+#   docker compose up -d --build
+#   curl -s http://127.0.0.1:8765/health      # {"ok": true}
+# Host networking so it reaches the cameras on the LAN; the bridge itself binds
+# to 127.0.0.1 only, so only LufiHome on the same machine can use it.
+services:
+  tapo-bridge:
+    build: .
+    image: lufihome-tapo-bridge
+    network_mode: host
+    environment:
+      TAPO_BRIDGE_PORT: "8765"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "3"

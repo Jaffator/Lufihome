@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 from copy import deepcopy
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions, LoopAlarmEvent, cameras
+from modules import query, AlarmFunctions, LoopAlarmEvent, Notification, cameras, camera_alarm, event_log, snapshots
 import time
 from web import SocketIO_events
 from flask_jwt_extended import create_access_token
@@ -20,21 +20,28 @@ from datetime import timezone
 alarm = Blueprint('alarm', __name__)
 
 
-@alarm.route('/api/updateAlarmSetting', methods=['GET', 'POST'])
+@alarm.route('/api/updateAlarmSetting', methods=['POST'])
 @jwt_required()
 def updateAlarmSetting():
     try:
+        days = request.json.get('snapshotdays')  # days to keep alarm snapshots, 0 = forever (#19)
+        if days is not None:
+            days = int(days)
+            if not 0 <= days <= 3650:
+                raise ValueError(days)
         query.set_Setting(
             'ArmTime', request.json['armtime'])
         query.set_Setting(
             'AlertTime', request.json['alerttime'])
+        if days is not None:
+            query.set_Setting('SnapshotRetentionDays', days)
         result = True
     except:
         result = "Error when update alarm setting"
     return jsonify(result)
 
 
-@alarm.route('/api/updateAlarmOutput', methods=['GET', 'POST'])
+@alarm.route('/api/updateAlarmOutput', methods=['POST'])
 @jwt_required()
 def updateAlarmOutput():
     try:
@@ -46,7 +53,7 @@ def updateAlarmOutput():
     return jsonify(result)
 
 
-@alarm.route('/api/deleteAlarmOutput', methods=['GET', 'POST'])
+@alarm.route('/api/deleteAlarmOutput', methods=['POST'])
 @jwt_required()
 def deleteAlarmOutput():
     try:
@@ -57,7 +64,7 @@ def deleteAlarmOutput():
     return jsonify(result)
 
 
-@alarm.route('/api/newAlarmOutput', methods=['GET', 'POST'])
+@alarm.route('/api/newAlarmOutput', methods=['POST'])
 @jwt_required()
 def newAlarmOutput():
     try:
@@ -78,6 +85,7 @@ def getAlarmSetting():
         armtime = query.get_Setting('ArmTime')[0]['Value']
         result['armtime'] = armtime
         result['alerttime'] = alerttime
+        result['snapshotdays'] = snapshots.retention_days()
     except:
         result = False
     return jsonify(result)
@@ -93,7 +101,7 @@ def getSensors():
     return jsonify(result)
 
 
-@alarm.route('/api/updateSensor', methods=['GET', 'POST'])
+@alarm.route('/api/updateSensor', methods=['POST'])
 @jwt_required()
 def updateSensor():
     if cameras.is_camera_sensor(request.json['SensorID']):
@@ -108,7 +116,7 @@ def updateSensor():
     return jsonify(result)
 
 
-@alarm.route('/api/deleteSensor', methods=['GET', 'POST'])
+@alarm.route('/api/deleteSensor', methods=['POST'])
 @jwt_required()
 def deleteSensor():
     if cameras.is_camera_sensor(request.json['SensorID']):
@@ -122,7 +130,7 @@ def deleteSensor():
     return jsonify(result)
 
 
-@alarm.route('/api/newSensor', methods=['GET', 'POST'])
+@alarm.route('/api/newSensor', methods=['POST'])
 @jwt_required()
 def newSensor():
     try:
@@ -136,7 +144,7 @@ def newSensor():
     return jsonify(result)
 
 
-@alarm.route('/api/deleteArea', methods=['GET', 'POST'])
+@alarm.route('/api/deleteArea', methods=['POST'])
 @jwt_required()
 def deleteArea():
     try:
@@ -158,7 +166,7 @@ def getAlarmOutputs():
     return jsonify(result)
 
 
-@alarm.route('/api/newAreaDef', methods=['GET', 'POST'])
+@alarm.route('/api/newAreaDef', methods=['POST'])
 @jwt_required()
 def newAreaDef():
     # try:
@@ -173,7 +181,7 @@ def newAreaDef():
     return jsonify(result)
 
 
-@alarm.route('/api/updateAreaDef', methods=['GET', 'POST'])
+@alarm.route('/api/updateAreaDef', methods=['POST'])
 @jwt_required()
 def updateAreaDef():
     try:
@@ -215,7 +223,7 @@ def getAreaDef():
     return jsonify(resultAreaDef)
 
 
-@alarm.route('/api/deleteNightmodeArea', methods=['GET', 'POST'])
+@alarm.route('/api/deleteNightmodeArea', methods=['POST'])
 @jwt_required()
 def deleteNightmodeArea():
     try:
@@ -227,7 +235,7 @@ def deleteNightmodeArea():
     return jsonify(result)
 
 
-@alarm.route('/api/updateNightmode', methods=['GET', 'POST'])
+@alarm.route('/api/updateNightmode', methods=['POST'])
 @jwt_required()
 def updateNightmode():
     try:
@@ -267,7 +275,7 @@ def getNightmode():
     return jsonify(nightmodeAreas)
 
 
-@alarm.route('/api/turnOffSirene', methods=['GET', 'POST'])
+@alarm.route('/api/turnOffSirene', methods=['POST'])
 @jwt_required()
 def turnOffSirene():
     AlarmFunctions.alert = False
@@ -275,15 +283,15 @@ def turnOffSirene():
     return jsonify(True)
 
 
-@alarm.route('/api/disarm', methods=['GET', 'POST'])
+@alarm.route('/api/disarm', methods=['POST'])
 @jwt_required()
 def disarm():
     print('disarm')
-    AlarmFunctions.unsecure_all_house()
+    AlarmFunctions.unsecure_all_house(get_jwt_identity())
     return jsonify(True)
 
 
-@alarm.route('/api/startBeeping', methods=['GET', 'POST'])
+@alarm.route('/api/startBeeping', methods=['POST'])
 @jwt_required()
 def startBeeping():
     AlarmFunctions.log_event("Event z /api/startBeeping: ")
@@ -302,7 +310,7 @@ def getAreas():
     return jsonify(result)
 
 
-@alarm.route('/api/checkAlarmCode', methods=['GET', 'POST'])
+@alarm.route('/api/checkAlarmCode', methods=['POST'])
 @jwt_required()
 def checkAlarmCode():
     alarmCodeDB = query.get_Setting('AlarmCode')[0]['Value']
@@ -311,7 +319,7 @@ def checkAlarmCode():
     return jsonify(result)
 
 
-@alarm.route('/api/updateAreas', methods=['GET', 'POST'])
+@alarm.route('/api/updateAreas', methods=['POST'])
 @jwt_required()
 def updateAreas():
     areas = []
@@ -322,6 +330,10 @@ def updateAreas():
         "errortext": "",
         "errorstatus": bool
     }
+    try:
+        before = camera_alarm.area_statuses()
+    except Exception:
+        before = None  # unknown: keep the cameras' manual switches
     for key in range(len(areas)):
         if areas[key]['Switch'] == True:
             status = 'secured'
@@ -345,6 +357,10 @@ def updateAreas():
     result.update({"errortext": errormsg})
     if errorstatus:
         SocketIO_events.broadcast_updatedAreas()
+    # cameras of zones secured / unsecured follow them (#16)
+    camera_alarm.zones_changed(before)
+    Notification.zones_changed(before)  # 🔒 / 🔓 info (#18)
+    event_log.zones_changed(before, get_jwt_identity())  # the log names who (#19)
     return jsonify(result)
 
 

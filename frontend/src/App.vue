@@ -12,6 +12,7 @@
 import { mapState } from "vuex";
 import axios from "axios";
 import { socket } from "@/socket";
+import * as webPush from "@/push/webPush";
 import Navigation from "./components/Navigation.vue";
 import LoginView from "./views/LoginView.vue";
 // import { test } from "./socket.js";
@@ -49,6 +50,7 @@ export default {
           console.log("User is logged in!");
           this.$store.commit("auth/initializeStore");
           this.$store.dispatch("events/getUnreadMsg_alarm");
+          webPush.resync(); // the browser may have renewed this device's subscription
         }
       },
       (error) => {

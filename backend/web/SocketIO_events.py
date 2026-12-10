@@ -1,6 +1,7 @@
 from web import socketio
 from modules import query
-from flask import jsonify, json
+from flask import jsonify, json, request, current_app
+from flask_jwt_extended import decode_token
 
 # message after home page refresh - send list of areas to client
 elementsName = ["AllHouse", "Nightmode",
@@ -43,6 +44,38 @@ def broadcast_houseall(state):
 
 # ------ socketio message pockets ------
 
+# Settings a client may ask to broadcast to everyone (never AlarmCode)
+BROADCASTABLE_SETTINGS = ('AlarmState', 'Nightmode', 'AllHouse')
+
+
+def connection_user():
+    """The user of the access cookie sent with the Socket.IO handshake, or None.
+
+    Same rules as the API: a valid, unexpired access token of an existing user
+    whose TokenVersion still matches.
+    """
+    token = request.cookies.get(current_app.config['JWT_ACCESS_COOKIE_NAME'])
+    if not token:
+        return None
+    try:
+        claims = decode_token(token)
+    except Exception:
+        return None
+    if claims.get('type') != 'access':
+        return None
+    rows = query.get_User(claims.get(current_app.config['JWT_IDENTITY_CLAIM']))
+    if not rows or int(rows[0].get('TokenVersion') or 0) != claims.get('tv'):
+        return None
+    return rows[0]
+
+
+@socketio.on('connect')
+def handle_connect(auth=None):
+    # only logged-in users get the live state and may send events
+    if connection_user() is None:
+        raise ConnectionRefusedError('unauthorized')
+
+
 
 # message after first client connection
 @socketio.on('my event')
@@ -70,6 +103,8 @@ def handle_message(selectSetting):
     arraySetting = []
     try:
         for setingName in selectSetting:
+            if setingName not in BROADCASTABLE_SETTINGS:
+                raise Exception(f'Setting "{setingName}" cannot be broadcast')
             setting = query.get_Setting(setingName)
             if not setting:
                 raise Exception(

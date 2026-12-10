@@ -40,12 +40,14 @@ def refresh_expiring_jwts(response):
         return response
 
 
-@system.route('/api/pushSetting', methods=['GET', 'POST'])
+@system.route('/api/pushSetting', methods=['POST'])
 @jwt_required()
 def pushSetting():
     arraySetting = []
     try:
         for setingName in request.json:
+            if setingName not in SocketIO_events.BROADCASTABLE_SETTINGS:
+                raise Exception(f'Setting "{setingName}" cannot be broadcast')
             setting = query.get_Setting(setingName)[0]
             if not setting:
                 raise Exception(
@@ -63,7 +65,7 @@ def pushSetting():
     return str(result)
 
 
-@system.route('/api/gateSwitch', methods=['GET', 'POST'])
+@system.route('/api/gateSwitch', methods=['POST'])
 @jwt_required()
 def gateSwitch():
     try:
@@ -81,7 +83,7 @@ def getGateState():
     return jsonify(GarageGate.refresh_gate_state())
 
 
-@system.route('/api/system/deleteUnreadAlarmMsg', methods=['GET', 'POST'])
+@system.route('/api/system/deleteUnreadAlarmMsg', methods=['POST'])
 @jwt_required()
 def deleteUnreadAlarmMsg():
     try:
@@ -93,7 +95,7 @@ def deleteUnreadAlarmMsg():
     return response, 200
 
 
-@system.route('/api/system/getUnreadAlarmMsg', methods=['GET', 'POST'])
+@system.route('/api/system/getUnreadAlarmMsg', methods=['POST'])
 @jwt_required()
 def getUnreadAlarmMsg():
     try:
@@ -119,7 +121,7 @@ def getUnreadAlarmMsg():
     return response, 200
 
 
-@system.route('/api/getSetting', methods=['GET', 'POST'])
+@system.route('/api/getSetting', methods=['POST'])
 @jwt_required()
 def getSetting():
     arraySetting = []
@@ -137,7 +139,7 @@ def getSetting():
     return jsonify(result)
 
 
-@system.route('/api/deleteUser', methods=['GET', 'POST'])
+@system.route('/api/deleteUser', methods=['POST'])
 @jwt_required()
 def deleteUser():
     try:
@@ -149,12 +151,18 @@ def deleteUser():
     return jsonify(result)
 
 
-@system.route('/api/updateUser', methods=['GET', 'POST'])
+def _switch(data, name, default):
+    """Notification switch NotifyAlert / NotifyInfo as 0/1 (default when missing)."""
+    return int(bool(data.get(name, default)))
+
+
+@system.route('/api/updateUser', methods=['POST'])
 @jwt_required()
 def updateUser():
     try:
-        query.update_User(request.json['UserName'], request.json['email'], request.json['PushBulletToken'],
-                          request.json['SendMsg'], request.json['AccountType'], request.json['UserID'])
+        query.update_User(request.json['UserName'], request.json['email'],
+                          _switch(request.json, 'NotifyAlert', True), _switch(request.json, 'NotifyInfo', False),
+                          request.json['AccountType'], request.json['UserID'])
     except Exception as err:
         response = jsonify({'msg': 'Error when update User'})
         return response, 400
@@ -162,7 +170,7 @@ def updateUser():
     return response, 200
 
 
-@system.route('/api/updateUserPass', methods=['GET', 'POST'])
+@system.route('/api/updateUserPass', methods=['POST'])
 @jwt_required()
 def updateUserPass():
     passw = generate_password_hash(request.json['NewPass'])
@@ -175,13 +183,14 @@ def updateUserPass():
     return response, 200
 
 
-@system.route('/api/newUser', methods=['GET', 'POST'])
+@system.route('/api/newUser', methods=['POST'])
 @jwt_required()
 def newUser():
     passw = generate_password_hash(request.json['Pass'])
     try:
-        query.set_newUser(request.json['UserName'], request.json['Email'], request.json['PushBulletToken'], passw,
-                          request.json['SendMsg'], request.json['AccountType'])
+        query.set_newUser(request.json['UserName'], request.json['Email'], passw,
+                          _switch(request.json, 'NotifyAlert', True), _switch(request.json, 'NotifyInfo', False),
+                          request.json['AccountType'])
     except Exception as err:
         response = jsonify({'msg': 'User was not created'})
         return response, 400
@@ -189,7 +198,7 @@ def newUser():
     return response, 200
 
 
-@system.route('/api/useraccount', methods=['GET', 'POST'])
+@system.route('/api/useraccount', methods=['POST'])
 @jwt_required()
 def useraccount():
     try:
@@ -202,7 +211,7 @@ def useraccount():
     return response, 200
 
 
-@system.route('/api/system/getLogs', methods=['GET', 'POST'])
+@system.route('/api/system/getLogs', methods=['POST'])
 @jwt_required()
 def getLogs():
     try:
@@ -217,7 +226,7 @@ def getLogs():
     return response, 200
 
 
-@ system.route('/api/saveGateSensors', methods=['GET', 'POST'])
+@ system.route('/api/saveGateSensors', methods=['POST'])
 @ jwt_required()
 def saveGateSensors():
     try:
@@ -229,14 +238,14 @@ def saveGateSensors():
     return jsonify(result)
 
 
-@ system.route('/api/getAllSetting', methods=['GET', 'POST'])
+@ system.route('/api/getAllSetting', methods=['POST'])
 @ jwt_required()
 def getAllSetting():
     result = query.get_allSetting(True)
     return jsonify(result)
 
 
-@ system.route('/reinit_alarm', methods=['GET', 'POST'])
+@ system.route('/reinit_alarm', methods=['POST'])
 @ jwt_required()
 def reinit():
     AlarmFunctions.reinit_alarm()
@@ -254,8 +263,10 @@ def getSensorsState():
 @ jwt_required()
 def getUsers():
     result = query.get_allUsers()
+    devices = query.get_PushSubscription_counts()
     for item in result:
         item['Pass'] = ""
+        item['Devices'] = devices.get(item['UserID'], 0)  # admin sees only how many
     return jsonify(result)
 
 @ system.route('/api/getTempData', methods=['GET', 'POST'])
@@ -309,7 +320,7 @@ def getTempGraph():
 #     return jsonify(result)
 
 
-@ system.route('/api/setSetting', methods=['GET', 'POST'])
+@ system.route('/api/setSetting', methods=['POST'])
 @ jwt_required()
 def setSetting():
     arraySetting = []

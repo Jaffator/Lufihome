@@ -41,17 +41,16 @@
                       <v-row>
                         <v-text-field v-if="formTitle == 'New user'" :rules="[required]" type="password" v-model="editedUser.Pass" label="New password"></v-text-field>
                       </v-row>
-                      <!-- push bullet token -->
-                      <v-row>
-                        <v-text-field v-model="editedUser.PushBulletToken" label="PushBulletToken"></v-text-field>
-                      </v-row>
                       <!-- account type -->
                       <!-- <v-row>
                         <v-select :rules="[required]" label="Account type" v-model="editedUser.AccountType" :items="['user', 'admin']"></v-select>
                       </v-row> -->
-                      <!-- send notifications? -->
+                      <!-- notifications (#18): alerts always worth having, info optional -->
                       <v-row>
-                        <v-select :rules="[required]" label="Send Notification?" v-model="editedUser.SendMsg" :items="['yes', 'no']"></v-select>
+                        <v-switch v-model="editedUser.NotifyAlert" :true-value="1" :false-value="0" color="indigo-lighten-2" hide-details label="Upozornění (poplach, kamera offline, selhání zastřežení)"></v-switch>
+                      </v-row>
+                      <v-row>
+                        <v-switch v-model="editedUser.NotifyInfo" :true-value="1" :false-value="0" color="indigo-lighten-2" hide-details label="Informace (zastřežení / odstřežení, ruční přepnutí kamery)"></v-switch>
                       </v-row>
                     </v-form>
                   </v-container>
@@ -110,7 +109,10 @@
           <v-icon size="small" class="mr-3" @click="editPass(item)"> mdi mdi-key-variant </v-icon>
           <!-- <v-icon size="small" class="mr-0" @click="deleteItem(item)"> mdi-delete </v-icon> -->
         </template>
-        <template v-slot:item.PushBulletToken="{ value }">
+        <template v-slot:item.NotifyAlert="{ value }">
+          <v-icon size="small" class="ml-2" :icon="getIcon(value)"></v-icon>
+        </template>
+        <template v-slot:item.NotifyInfo="{ value }">
           <v-icon size="small" class="ml-2" :icon="getIcon(value)"></v-icon>
         </template>
       </v-data-table>
@@ -141,8 +143,8 @@ export default {
     headers: [
       { title: "User name", align: "start", sortable: false, key: "UserName" },
       { title: "Email", align: "start", key: "email", sortable: false },
-      { title: "Use msg", key: "SendMsg", sortable: false },
-      { title: "Token msg", key: "PushBulletToken", sortable: false },
+      { title: "Upozornění", key: "NotifyAlert", sortable: false },
+      { title: "Informace", key: "NotifyInfo", sortable: false },
       { title: "Actions", key: "actions", sortable: false, width: "120px" },
     ],
     user: [],
@@ -196,12 +198,8 @@ export default {
     required(v) {
       return !!v || "Field is required";
     },
-    getIcon(item) {
-      if (item.length === 0) {
-        return "mdi mdi-cancel";
-      } else {
-        return "mdi mdi-check";
-      }
+    getIcon(value) {
+      return value ? "mdi mdi-check" : "mdi mdi-cancel";
     },
     newUser() {
       this.formTitle = "New user";
@@ -246,7 +244,14 @@ export default {
         logout = true;
       }
       axios
-        .post("/updateUser", this.editedUser)
+        .post("/updateUser", {
+          UserID: this.editedUser.UserID,
+          UserName: this.editedUser.UserName,
+          email: this.editedUser.email,
+          AccountType: this.editedUser.AccountType,
+          NotifyAlert: this.editedUser.NotifyAlert,
+          NotifyInfo: this.editedUser.NotifyInfo,
+        })
         .then((response) => {
           if (response.status === 200) {
             if (logout) {

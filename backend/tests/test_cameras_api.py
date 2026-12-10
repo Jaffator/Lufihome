@@ -24,7 +24,9 @@ DB = {}
 
 def _reset_db():
     DB.clear()
-    DB.update(cameras={}, sensors={}, areadef=[], settings={'TapoCloudPassword': ''},
+    DB.update(cameras={}, sensors={}, areadef=[], settings={'TapoCloudPassword': ''}, events=[], unread=[],
+              areas={a: {'AreaID': a, 'AreaName': 'Zóna %d' % a, 'Switch': 0, 'Status': 'unsecured'}
+                     for a in (1, 2, 3)},
               users={'jarda': {'UserID': 1, 'UserName': 'jarda', 'AccountType': 'admin',
                                'Pass': '', 'TokenVersion': 0}},
               next_id=1)
@@ -63,7 +65,8 @@ _query.get_Camera = lambda cid: dict(DB['cameras'][int(cid)]) if int(cid) in DB[
 def _insert_camera(name, host, username, password, sensorID):
     cid = _new_id()
     DB['cameras'][cid] = {'CameraID': cid, 'Name': name, 'Host': host, 'Username': username,
-                          'Password': password, 'StreamID': 'cam%d' % cid, 'SensorID': sensorID}
+                          'Password': password, 'StreamID': 'cam%d' % cid, 'SensorID': sensorID,
+                          'ManualOverride': None, 'LastMotion': None}
     return cid
 
 
@@ -97,6 +100,29 @@ _query.set_Sensor_Areas = _set_areas
 _query.get_Setting = lambda name: [{'Name': name, 'Value': DB['settings'][name]}] if name in DB['settings'] else []
 _query.set_Setting = lambda name, value: DB['settings'].__setitem__(name, value)
 _query.update_Sensor = mock.MagicMock()
+_query.get_Areas = lambda: [dict(a) for a in DB['areas'].values()]
+_query.update_Areas = lambda aid, name, switch, status: DB['areas'][int(aid)].update(
+    AreaName=name, Switch=switch, Status=status)
+_query.set_Camera_ManualOverride = lambda cid, value: DB['cameras'][int(cid)].update(ManualOverride=value)
+_query.set_Camera_LastMotion = lambda cid, when: DB['cameras'][int(cid)].update(LastMotion=when)
+
+
+def _insert_event(type, areaName, sensorName, cameraID, userName, detail):
+    eventID = 500 + len(DB['events'])
+    DB['events'].append({'AlarmEventID': eventID, 'Type': type, 'AreaName': areaName, 'SensorName': sensorName,
+                         'CameraID': cameraID, 'UserName': userName, 'Detail': detail, 'TimeStamp': None})
+    return eventID
+
+
+def events(type=None):
+    """The fake log as (Type, SensorName, CameraID, UserName, Detail), optionally of one Type."""
+    return [(e['Type'], e['SensorName'], e['CameraID'], e['UserName'], e['Detail'])
+            for e in DB['events'] if type in (None, e['Type'])]
+
+
+_query.insert_Event = _insert_event
+_query.get_allUsers = lambda: [dict(u) for u in DB['users'].values()]
+_query.set_unreadMsg = lambda user, type, eventID: DB['unread'].append((user, type, eventID))
 
 _modules = types.ModuleType('modules')
 _modules.__path__ = [os.path.join(BACKEND, 'modules')]  # real cameras, go2rtc, rtsp_probe
@@ -140,7 +166,9 @@ class FakeRegistry:
 CAMERA = {'Name': 'Garáž', 'Host': '192.168.0.50', 'User': 'tapo', 'Password': 'p@ss/w:rd', 'AreaIDs': [3]}
 
 
-class CamerasApiTest(unittest.TestCase):
+class CamerasApiBase(unittest.TestCase):
+    """App, fakes and helpers; the tests are in subclasses."""
+
     def setUp(self):
         _reset_db()
         self.registry = FakeRegistry()
@@ -172,6 +200,9 @@ class CamerasApiTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.get_json())
         return r.get_json()['CameraID']
 
+
+
+class CamerasApiTest(CamerasApiBase):
     # ---------------- add / edit / delete ----------------
     def test_added_camera_is_registered_in_go2rtc_and_listed_on_dashboard(self):
         cid = self.add()
@@ -181,7 +212,8 @@ class CamerasApiTest(unittest.TestCase):
                          'rtsp://tapo:p%40ss%2Fw%3Ard@192.168.0.50:554/stream1')
         r = self.get('/api/cameras')
         self.assertEqual(r.get_json(), [{'CameraID': cid, 'Name': 'Garáž', 'StreamID': stream,
-                                         'online': True, 'offlineSince': None}])
+                                         'online': True, 'offlineSince': None, 'lastMotion': None,
+                                         'guarding': False, 'manual': False, 'guardFailed': False, 'alarm': False}])
         SocketIO_events.broadcast_cameras.assert_called()
 
     def test_added_camera_gets_a_motion_sensor_in_its_zones(self):

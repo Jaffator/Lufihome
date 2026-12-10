@@ -1,7 +1,7 @@
 
 from gevent import monkey  # nopep8
 monkey.patch_all()  # nopep8
-from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature, cameras
+from modules import LoopAlarmEvent, LoopAlarmSireneSound, LoopReadTemperature, cameras, camera_alarm, camera_motion, snapshots
 from web import create_app, SocketIO_events
 import time
 import RPi.GPIO as GPIO
@@ -42,6 +42,27 @@ def start_thread5():
     t5.start()
 
 
+def start_thread6():
+    # turns the cameras' own alarm on/off with their zones (through the Tapo bridge)
+    t6 = Thread(target=camera_alarm.alarm_loop)
+    t6.daemon = True
+    t6.start()
+
+
+def start_thread7():
+    # camera motion (ONVIF) as alarm, camera offline warnings
+    t7 = Thread(target=camera_motion.motion_loop)
+    t7.daemon = True
+    t7.start()
+
+
+def start_thread8():
+    # deletes alarm snapshots past retention, or the oldest when the disk is nearly full (#19)
+    t8 = Thread(target=snapshots.cleanup_loop)
+    t8.daemon = True
+    t8.start()
+
+
 def start_thread1():
     t1 = Thread(target=LoopAlarmEvent.event_alarm_thread)
     t1.daemon = True
@@ -57,3 +78,6 @@ start_thread2()
 start_thread3()
 start_thread4()
 start_thread5()
+start_thread6()
+start_thread7()
+start_thread8()

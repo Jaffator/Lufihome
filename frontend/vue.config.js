@@ -20,8 +20,10 @@ module.exports = defineConfig({
         },
       ],
     },
+    // own service worker with Web Push (issue #18); it calls skipWaiting itself
+    workboxPluginMode: "InjectManifest",
     workboxOptions: {
-      skipWaiting: true,
+      swSrc: "./src/service-worker.js",
     },
   },
   transpileDependencies: true,
