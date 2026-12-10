@@ -186,7 +186,7 @@ class AlarmNotificationTest(CamerasApiBase):
         _query.get_sensor_name_by_id = lambda sid: DB['sensors'][sid]['Name']
         _query.set_Actual_areaStatus = lambda aid, status: DB['areas'][aid].update(Status=status)
 
-        def log(sid, aid):
+        def log(sid, aid, cameraID=None):
             DB['alarm_log'].append((sid, aid))
             return 40 + len(DB['alarm_log'])
 
@@ -197,17 +197,22 @@ class AlarmNotificationTest(CamerasApiBase):
             self.addCleanup(p.stop)
         Notification.reset_mock()
         AlarmFunctions.reset_mock()
+        # snapshots: test_events_api; here the zone has nothing to take
+        p = mock.patch.object(LoopAlarmEvent.snapshots, 'capture_alarm',
+                              lambda eventID, areaID, notify: LoopAlarmEvent.snapshots._notify(notify, None))
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_sensor_alarm_is_sent_with_its_log_entry(self):
         DB['sensors'][900] = {'SensorID': 900, 'Name': 'Dveře', 'Type': 'magnet', 'DigitalPin': 17}
         LoopAlarmEvent.alert(900, 3)
-        Notification.alarm.assert_called_once_with(41, 'Zóna 3', 'Dveře', None)
+        Notification.alarm.assert_called_once_with(41, 'Zóna 3', 'Dveře', None, image=None)
         self.assertEqual(DB['areas'][3]['Status'], 'alert')
 
     def test_camera_alarm_names_the_camera(self):
         cid = self.add()
         LoopAlarmEvent.alert(DB['cameras'][cid]['SensorID'], 3)
-        Notification.alarm.assert_called_once_with(41, 'Zóna 3', 'Garáž – pohyb', 'Garáž')
+        Notification.alarm.assert_called_once_with(41, 'Zóna 3', 'Garáž – pohyb', 'Garáž', image=None)
 
     def test_failed_notification_does_not_stop_the_alarm(self):
         DB['sensors'][900] = {'SensorID': 900, 'Name': 'Dveře', 'Type': 'magnet', 'DigitalPin': 17}

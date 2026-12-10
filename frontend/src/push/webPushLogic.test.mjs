@@ -70,6 +70,14 @@ test("snapshot is passed on as the image (Android shows it)", () => {
   assert.equal(n.options.image, "https://www.lufihome.cz/api/snapshots/x?sig=1");
 });
 
+test("snapshot link of this site (a path) is passed on too", () => {
+  const link = "/api/snapshots/0b6c?exp=1&sig=abc";
+  assert.equal(notificationFromPush({ title: "t", image: link }).options.image, link);
+  for (const bad of ["//evil.example/x.jpg", "javascript:alert(1)", "/elsewhere/x.jpg", 42]) {
+    assert.equal(notificationFromPush({ title: "t", image: bad }).options.image, undefined);
+  }
+});
+
 test("broken payload still shows a notification (iOS revokes silent pushes)", () => {
   for (const payload of [null, undefined, "not json", {}]) {
     const n = notificationFromPush(payload);

@@ -1,5 +1,5 @@
 import RPi.GPIO as GPIO
-from modules import query, camera_alarm, Notification
+from modules import query, camera_alarm, event_log, Notification
 import time
 from web import SocketIO_events
 from queue import Queue
@@ -85,7 +85,7 @@ def set_unread_msg(logType, alluser=bool):
         query.set_unreadMsg(adminName, logType, get_logID(logType))
 
 
-def secure_all_house():
+def secure_all_house(userName=None):
     areas = query.get_Areas()
     before = {a['AreaID']: a['Status'] for a in areas}
     for item in areas:
@@ -98,10 +98,11 @@ def secure_all_house():
     SocketIO_events.broadcast_updatedAreas()
     camera_alarm.zones_changed(before)
     Notification.zones_changed(before)
+    event_log.zones_changed(before, userName)
     print('----- Armed  -----')
 
 
-def unsecure_all_house():
+def unsecure_all_house(userName=None):
     global arming
     global alert
     global beep_request_app
@@ -121,6 +122,7 @@ def unsecure_all_house():
     SocketIO_events.broadcast_updatedAreas()
     camera_alarm.zones_changed(before)
     Notification.zones_changed(before)
+    event_log.zones_changed(before, userName)
     confirmBeep('disarmed')
     print('----- Disarmed  -----')
 

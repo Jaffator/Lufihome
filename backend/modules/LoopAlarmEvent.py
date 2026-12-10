@@ -1,5 +1,5 @@
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions, Notification, GarageGate
+from modules import query, AlarmFunctions, Notification, GarageGate, event_log, snapshots
 from web import SocketIO_events
 from queue import Queue
 from datetime import datetime
@@ -9,7 +9,7 @@ GPIO.setwarnings(False)
 
 
 def alert(sensorID, areaID):
-    """Alarm in a zone: siren, notification, alarm log.
+    """Alarm in a zone: siren, alarm log, snapshots, notification.
 
     By SensorID, not by pin: camera motion sensors (modules/camera_motion)
     have no GPIO pin and call this from their own thread.
@@ -17,16 +17,21 @@ def alert(sensorID, areaID):
     AlarmFunctions.alert = True
     areaName = query.get_AreaName_byID(areaID)[0]['AreaName']
     sensorName = query.get_sensor_name_by_id(sensorID)
+    try:
+        camera = next((c for c in query.get_Cameras() if c['SensorID'] == sensorID), None)
+    except Exception as err:
+        print(f'Alarm: cameras not read: {err!r}')
+        camera = None
     query.set_Actual_areaStatus(areaID, 'alert')
-    eventID = query.set_Alert_Log(sensorID, areaID)
+    eventID = query.set_Alert_Log(sensorID, areaID, camera['CameraID'] if camera else None)
     AlarmFunctions.set_unread_msg('alarm', True)
     SocketIO_events.broadcast_updatedAlarmEvent()
     SocketIO_events.broadcast_updatedAreas()
-    try:  # Web Push (#18); tapping it opens this alarm
-        camera = next((c for c in query.get_Cameras() if c['SensorID'] == sensorID), None)
-        Notification.alarm(eventID, areaName, sensorName, camera['Name'] if camera else None)
-    except Exception as err:
-        print(f'Alarm notification not sent: {err!r}')
+
+    def notify(image):  # Web Push (#18) with the first snapshot (#19); opens this alarm
+        Notification.alarm(eventID, areaName, sensorName, camera['Name'] if camera else None, image=image)
+
+    snapshots.capture_alarm(eventID, areaID, notify)
 
 
 def event_alarm_thread():
@@ -88,7 +93,7 @@ def event_alarm_thread():
                 # TEST o detekci samo spousteni alarmu-------------------------------------------
                 start_securing_all_house()
             if query.get_sensor_type_by_pin(channel) == 'remote alarm OFF':
-                AlarmFunctions.unsecure_all_house()
+                AlarmFunctions.unsecure_all_house(event_log.REMOTE_KEY)
             # check if it's alarm sensor
             for areaDef in query.get_AreaDefiniton():
                 if areaDef['SensorID'] == sensorID:

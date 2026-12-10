@@ -28,9 +28,9 @@ import time
 import urllib.error
 import urllib.request
 
-from modules import Notification, cameras, query
+from modules import Notification, cameras, event_log, query
 
-GUARDED = ('secured', 'alert')
+GUARDED = event_log.GUARDED  # a zone in alert is still armed
 RESYNC_SECONDS = 60
 CALL_TIMEOUT = 60
 AUTH_RETRY_SECONDS = 30 * 60
@@ -118,7 +118,8 @@ def set_manual(cameraID, guard, userName):
         raise cameras.CameraError('Neplatný stav přepínače.')
     camera = cameras.get_camera(cameraID)
     query.set_Camera_ManualOverride(camera['CameraID'], 1 if guard else 0)
-    query.insert_CameraLog(camera['CameraID'], userName, 'on' if guard else 'off')
+    event_log.record(event_log.CAMERA_GUARD, sensorName=camera['Name'], cameraID=camera['CameraID'],
+                     userName=userName, detail='on' if guard else 'off')
     print(f"Camera {camera['Name']}: guarding switched {'on' if guard else 'off'} by {userName}")
     Notification.camera_guard(camera['Name'], guard)
     request_sync()
@@ -237,7 +238,9 @@ def _fail(camera, guard, reason):
     cid = camera['CameraID']
     if guard and camera.get('ManualOverride') is None and cid not in _arm_failure_sent:
         _arm_failure_sent.add(cid)
-        Notification.arm_failed(f"Alarm kamery {camera['Name']} se nepodařilo zapnout: {reason}.")
+        text = f"Alarm kamery {camera['Name']} se nepodařilo zapnout: {reason}."
+        event_log.record(event_log.ARM_FAILED, sensorName=camera['Name'], cameraID=cid, detail=text)
+        Notification.arm_failed(text)
     _failed.add(cid)
 
 

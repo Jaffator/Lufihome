@@ -11,22 +11,18 @@ Urgency high; everything else opens the Dashboard. The tag replaces an earlier
 notification of the same kind instead of piling them up.
 
 Sending never blocks or raises in the caller: it runs in one delivery thread
-(a real OS thread, see _start). A
-device the push service no longer knows (404 / 410) is deleted; a busy push
+(a real OS thread, see native_thread). A device the push service no longer knows (404 / 410) is deleted; a busy push
 service (429 / 5xx, or no answer) gets one more try, then the failure is only
 printed. VAPID keys come from the environment (.env.example).
 """
-import _thread
 import json
 import os
-import queue
-import threading
 import time
 from datetime import datetime
 
 from pywebpush import WebPushException, webpush
 
-from modules import query
+from modules import event_log, native_thread, query
 
 ALERT = 'alert'
 INFO = 'info'
@@ -34,7 +30,6 @@ TTL_SECONDS = 3600
 TIMEOUT_SECONDS = 10
 RETRY_SECONDS = 2
 GONE = (404, 410)
-GUARDED = ('secured', 'alert')  # as camera_alarm: a zone in alert is still armed
 
 
 def _hhmm(when):
@@ -43,11 +38,17 @@ def _hhmm(when):
 
 # ---------------- the events ----------------
 
-def alarm(eventID, areaName, sensorName, cameraName=None, when=None):
-    """Alarm in a zone; cameraName when a camera's motion raised it."""
+def alarm(eventID, areaName, sensorName, cameraName=None, when=None, image=None):
+    """Alarm in a zone; cameraName when a camera's motion raised it.
+
+    image: signed link of the alarm's first snapshot (shown by Android).
+    """
     body = f'Pohyb na kameře {cameraName}' if cameraName else sensorName
-    send(ALERT, {'title': f'🚨 Poplach – {areaName}', 'body': f'{body} · {_hhmm(when)}',
-                 'url': f'/events?alarm={eventID}', 'tag': f'alarm-{areaName}'}, urgency='high')
+    payload = {'title': f'🚨 Poplach – {areaName}', 'body': f'{body} · {_hhmm(when)}',
+               'url': f'/events?alarm={eventID}', 'tag': f'alarm-{areaName}'}
+    if image:
+        payload['image'] = image
+    send(ALERT, payload, urgency='high')
 
 
 def camera_offline(cameraName, since):
@@ -74,27 +75,31 @@ def zones_changed(before, when=None):
     """Armed / disarmed: call after zones changed, with {AreaID: Status} taken before.
 
     "Celý dům" when every zone ends up armed (or disarmed), else the zones'
-    names. An alarm (secured -> alert) is no change. before None (unknown):
-    nothing is sent. Never raises.
+    names (event_log.arming_changes). An alarm (secured -> alert) is no
+    change. before None (unknown): nothing is sent. Never raises.
     """
     try:
         if before is None:
             return
-        after = query.get_Areas()
-        armed, disarmed = [], []
-        for area in after:
-            was, now = before.get(area['AreaID']), area['Status']
-            if (was in GUARDED) != (now in GUARDED):
-                (armed if now in GUARDED else disarmed).append(area['AreaName'])
-        for names, title, guarded in ((armed, '🔒 Zastřeženo', True), (disarmed, '🔓 Odstřeženo', False)):
-            if not names:
-                continue
-            everything = all((a['Status'] in GUARDED) == guarded for a in after)
-            label = 'Celý dům' if everything and len(after) > 1 else ', '.join(names)
+        for guarded, label in event_log.arming_changes(before, query.get_Areas()):
             # per zone: arming and disarming the same zones replace each other
-            send(INFO, {'title': title, 'body': f'{label} · {_hhmm(when)}', 'url': '/', 'tag': f'arming-{label}'})
+            send(INFO, {'title': '🔒 Zastřeženo' if guarded else '🔓 Odstřeženo', 'body': f'{label} · {_hhmm(when)}',
+                        'url': '/', 'tag': f'arming-{label}'})
     except Exception as err:
         print(f'Arming notification not sent: {err!r}')
+
+
+def disk_low(deleted):
+    """The snapshot cleanup had to delete the oldest snapshots early: to the admins."""
+    payload = {'title': '⚠️ Málo místa na disku', 'body': f'Smazáno {deleted} nejstarších snímků z poplachů',
+               'url': '/events', 'tag': 'disk-low'}
+    try:
+        # an Info, to the admins who want info
+        users = [u for u in query.get_allUsers() if u.get('AccountType') == 'admin' and u.get(SWITCH[INFO])]
+    except Exception as err:
+        print(f'Low disk notification not sent: {err!r}')
+        return
+    _start(_deliver, users, payload, 'normal')
 
 
 def send_test(userName):
@@ -126,38 +131,13 @@ def send(kind, payload, urgency='normal'):
     _start(_deliver, users, payload, urgency)
 
 
-def _original(module, name, default):
-    """The stdlib object gevent's monkey patching replaced (or default)."""
-    try:
-        from gevent import monkey
-        return monkey.get_original(module, name)
-    except ImportError:
-        return default
-
-
-_jobs = None
-_jobs_lock = _original('threading', 'Lock', threading.Lock)()
+_worker = native_thread.Worker('Web Push: delivery failed')
 
 
 def _start(fn, *args):
     """Run fn(*args) in the one delivery thread: a real OS thread, not a
-    greenlet. Alarms are raised in RPi.GPIO's own C thread, where a greenlet
-    (gevent's threading.Thread) is never scheduled, so the push never went."""
-    global _jobs
-    with _jobs_lock:
-        if _jobs is None:
-            _jobs = _original('queue', 'SimpleQueue', queue.SimpleQueue)()
-            _original('_thread', 'start_new_thread', _thread.start_new_thread)(_work, (_jobs,))
-    _jobs.put((fn, args))
-
-
-def _work(jobs):
-    while True:
-        fn, args = jobs.get()
-        try:
-            fn(*args)
-        except Exception as err:
-            print(f'Web Push: delivery failed: {err!r}')
+    greenlet, as alarms come from RPi.GPIO's own C thread (native_thread)."""
+    _worker.put(fn, *args)
 
 
 def _vapid():

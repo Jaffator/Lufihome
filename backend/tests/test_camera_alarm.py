@@ -7,7 +7,7 @@ Run from backend/: python -m unittest tests.test_camera_alarm
 import unittest
 from unittest import mock
 
-from tests.test_cameras_api import DB, CamerasApiBase, SocketIO_events
+from tests.test_cameras_api import DB, CamerasApiBase, SocketIO_events, events
 
 from modules import Notification, camera_alarm  # noqa: E402
 
@@ -137,7 +137,7 @@ class CameraAlarmTest(CamerasApiBase):
         self.assertEqual(DB['cameras'][cid]['ManualOverride'], 1)
         self.assertEqual(self.state(cid)['guarding'], True)
         self.assertEqual(self.state(cid)['manual'], True)
-        self.assertEqual(DB['camera_log'], [(cid, 'jarda', 'on')])
+        self.assertEqual(events(), [('camera_guard', 'Garáž', cid, 'jarda', 'on')])
         SocketIO_events.broadcast_cameras.assert_called()
 
     def test_manual_off_in_secured_zone(self):
@@ -148,7 +148,7 @@ class CameraAlarmTest(CamerasApiBase):
         self.assertEqual(self.calls, ['disarm'])
         self.assertEqual(self.state(cid)['guarding'], False)
         self.assertEqual(self.state(cid)['manual'], True)
-        self.assertEqual(DB['camera_log'], [(cid, 'jarda', 'off')])
+        self.assertEqual(events('camera_guard'), [('camera_guard', 'Garáž', cid, 'jarda', 'off')])
 
     def test_manual_switch_lasts_until_the_zone_is_secured_or_unsecured(self):
         cid = self.add()

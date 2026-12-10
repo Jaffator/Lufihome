@@ -56,7 +56,10 @@ export function notificationFromPush(payload) {
     options.tag = p.tag;
     options.renotify = true;
   }
-  if (typeof p.image === "string" && p.image.startsWith("https://")) options.image = p.image;
+  // a signed snapshot link of this site (#19): resolved against the service worker's origin
+  if (typeof p.image === "string" && (p.image.startsWith("https://") || p.image.startsWith("/api/snapshots/"))) {
+    options.image = p.image;
+  }
   return { title: typeof p.title === "string" && p.title ? p.title : "LufiHome", options };
 }
 

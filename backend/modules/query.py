@@ -97,13 +97,86 @@ def delete_Sensor(id):
         "DELETE FROM Sensors WHERE SensorID=%s" % id, None)
 
 
-def set_Alert_Log(sensorID, areaID):
-    """Log an alarm; returns its AlarmEventID (the notification opens it)."""
+def set_Alert_Log(sensorID, areaID, cameraID=None):
+    """Log an alarm; returns its AlarmEventID (the notification opens it).
+
+    cameraID: the camera whose motion raised it (issue #19).
+    """
     # by SensorID, not by pin: camera motion sensors have no GPIO pin
     return database.insert_query(
-        """INSERT INTO AlarmEventLog(AreaName, SensorName, TimeStamp) VALUES
-        ((SELECT AreaName FROM Areas WHERE AreaID = %s),
-        (SELECT Name FROM Sensors WHERE SensorID = %s), CURRENT_TIMESTAMP())""", (areaID, sensorID))
+        """INSERT INTO AlarmEventLog(Type, AreaName, SensorName, CameraID, TimeStamp) VALUES
+        ('alarm', (SELECT AreaName FROM Areas WHERE AreaID = %s),
+        (SELECT Name FROM Sensors WHERE SensorID = %s), %s, CURRENT_TIMESTAMP())""", (areaID, sensorID, cameraID))
+
+
+def insert_Event(type, areaName, sensorName, cameraID, userName, detail):
+    """Any other event of the one log (modules/event_log); returns its AlarmEventID."""
+    return database.insert_query(
+        """INSERT INTO AlarmEventLog(Type, AreaName, SensorName, CameraID, UserName, Detail, TimeStamp)
+        VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP())""",
+        (type, areaName, sensorName, cameraID, userName, detail))
+
+
+def get_EventLog(start, end, alarmsOnly):
+    """Events between two datetimes, newest first; alarms with their snapshot count
+    and first snapshot (issue #19)."""
+    return database.read_query(
+        """SELECT e.*,
+            (SELECT COUNT(*) FROM AlarmSnapshots s
+             WHERE s.AlarmEventLogId = e.AlarmEventID AND s.Path IS NOT NULL) AS Snapshots,
+            (SELECT s.Id FROM AlarmSnapshots s
+             WHERE s.AlarmEventLogId = e.AlarmEventID AND s.Path IS NOT NULL
+             ORDER BY s.Seq, s.CameraId LIMIT 1) AS FirstSnapshot
+        FROM AlarmEventLog e
+        WHERE e.TimeStamp BETWEEN %s AND %s""" + (" AND e.Type = 'alarm'" if alarmsOnly else "") + """
+        ORDER BY e.TimeStamp DESC, e.AlarmEventID DESC""", True, (start, end))
+
+
+def get_Event(eventID):
+    result = database.read_query(
+        "SELECT * FROM AlarmEventLog WHERE AlarmEventID = %s", True, (eventID,))
+    return result[0] if result else None
+
+
+# -------------------------- alarm snapshots (issue #19) --------------------------
+
+
+def insert_AlarmSnapshot(id, eventID, cameraID, seq, path, takenAt):
+    database.write_query(
+        """INSERT INTO AlarmSnapshots (Id, AlarmEventLogId, CameraId, Seq, Path, TakenAt)
+        VALUES (%s, %s, %s, %s, %s, %s)""", (id, eventID, cameraID, seq, path, takenAt))
+
+
+def get_AlarmSnapshot(id):
+    result = database.read_query(
+        "SELECT * FROM AlarmSnapshots WHERE Id = %s", True, (id,))
+    return result[0] if result else None
+
+
+def get_AlarmSnapshots(eventID):
+    """An alarm's snapshots with their camera's current name (None: deleted)."""
+    return database.read_query(
+        """SELECT s.*, c.Name AS CameraName FROM AlarmSnapshots s
+        LEFT JOIN Cameras c ON c.CameraID = s.CameraId
+        WHERE s.AlarmEventLogId = %s ORDER BY s.CameraId, s.Seq""", True, (eventID,))
+
+
+def get_AlarmSnapshots_before(cutoff):
+    return database.read_query(
+        "SELECT * FROM AlarmSnapshots WHERE TakenAt < %s", True, (cutoff,))
+
+
+def get_AlarmSnapshots_oldest(limit):
+    return database.read_query(
+        "SELECT * FROM AlarmSnapshots ORDER BY TakenAt LIMIT %s", True, (int(limit),))
+
+
+def delete_AlarmSnapshots(ids):
+    ids = list(ids)
+    for i in range(0, len(ids), 100):
+        chunk = ids[i:i + 100]
+        database.write_query(
+            "DELETE FROM AlarmSnapshots WHERE Id IN (%s)" % ', '.join(['%s'] * len(chunk)), tuple(chunk))
 
 
 def set_Actual_areaStatus(areaID, status):
@@ -468,13 +541,6 @@ def set_Camera_LastMotion(cameraID, when):
     """Last motion the camera reported (issue #17)."""
     database.write_query(
         "UPDATE Cameras SET LastMotion = %s WHERE CameraID = %s", (when, cameraID))
-
-
-def insert_CameraLog(cameraID, userName, action):
-    database.write_query(
-        """INSERT INTO CameraLog (CameraID, CameraName, UserName, Action, TimeStamp)
-        VALUES (%s, (SELECT Name FROM Cameras WHERE CameraID = %s), %s, %s, CURRENT_TIMESTAMP())""",
-        (cameraID, cameraID, userName, action))
 
 
 # -------------------------- Web Push devices (issue #18) --------------------------

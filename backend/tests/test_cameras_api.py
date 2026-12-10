@@ -24,7 +24,7 @@ DB = {}
 
 def _reset_db():
     DB.clear()
-    DB.update(cameras={}, sensors={}, areadef=[], settings={'TapoCloudPassword': ''}, camera_log=[],
+    DB.update(cameras={}, sensors={}, areadef=[], settings={'TapoCloudPassword': ''}, events=[], unread=[],
               areas={a: {'AreaID': a, 'AreaName': 'Zóna %d' % a, 'Switch': 0, 'Status': 'unsecured'}
                      for a in (1, 2, 3)},
               users={'jarda': {'UserID': 1, 'UserName': 'jarda', 'AccountType': 'admin',
@@ -105,7 +105,24 @@ _query.update_Areas = lambda aid, name, switch, status: DB['areas'][int(aid)].up
     AreaName=name, Switch=switch, Status=status)
 _query.set_Camera_ManualOverride = lambda cid, value: DB['cameras'][int(cid)].update(ManualOverride=value)
 _query.set_Camera_LastMotion = lambda cid, when: DB['cameras'][int(cid)].update(LastMotion=when)
-_query.insert_CameraLog = lambda cid, user, action: DB['camera_log'].append((cid, user, action))
+
+
+def _insert_event(type, areaName, sensorName, cameraID, userName, detail):
+    eventID = 500 + len(DB['events'])
+    DB['events'].append({'AlarmEventID': eventID, 'Type': type, 'AreaName': areaName, 'SensorName': sensorName,
+                         'CameraID': cameraID, 'UserName': userName, 'Detail': detail, 'TimeStamp': None})
+    return eventID
+
+
+def events(type=None):
+    """The fake log as (Type, SensorName, CameraID, UserName, Detail), optionally of one Type."""
+    return [(e['Type'], e['SensorName'], e['CameraID'], e['UserName'], e['Detail'])
+            for e in DB['events'] if type in (None, e['Type'])]
+
+
+_query.insert_Event = _insert_event
+_query.get_allUsers = lambda: [dict(u) for u in DB['users'].values()]
+_query.set_unreadMsg = lambda user, type, eventID: DB['unread'].append((user, type, eventID))
 
 _modules = types.ModuleType('modules')
 _modules.__path__ = [os.path.join(BACKEND, 'modules')]  # real cameras, go2rtc, rtsp_probe

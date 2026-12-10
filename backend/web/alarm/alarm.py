@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from web import SocketIO_events
 from copy import deepcopy
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions, LoopAlarmEvent, Notification, cameras, camera_alarm
+from modules import query, AlarmFunctions, LoopAlarmEvent, Notification, cameras, camera_alarm, event_log, snapshots
 import time
 from web import SocketIO_events
 from flask_jwt_extended import create_access_token
@@ -24,10 +24,17 @@ alarm = Blueprint('alarm', __name__)
 @jwt_required()
 def updateAlarmSetting():
     try:
+        days = request.json.get('snapshotdays')  # days to keep alarm snapshots, 0 = forever (#19)
+        if days is not None:
+            days = int(days)
+            if not 0 <= days <= 3650:
+                raise ValueError(days)
         query.set_Setting(
             'ArmTime', request.json['armtime'])
         query.set_Setting(
             'AlertTime', request.json['alerttime'])
+        if days is not None:
+            query.set_Setting('SnapshotRetentionDays', days)
         result = True
     except:
         result = "Error when update alarm setting"
@@ -78,6 +85,7 @@ def getAlarmSetting():
         armtime = query.get_Setting('ArmTime')[0]['Value']
         result['armtime'] = armtime
         result['alerttime'] = alerttime
+        result['snapshotdays'] = snapshots.retention_days()
     except:
         result = False
     return jsonify(result)
@@ -279,7 +287,7 @@ def turnOffSirene():
 @jwt_required()
 def disarm():
     print('disarm')
-    AlarmFunctions.unsecure_all_house()
+    AlarmFunctions.unsecure_all_house(get_jwt_identity())
     return jsonify(True)
 
 
@@ -352,6 +360,7 @@ def updateAreas():
     # cameras of zones secured / unsecured follow them (#16)
     camera_alarm.zones_changed(before)
     Notification.zones_changed(before)  # 🔒 / 🔓 info (#18)
+    event_log.zones_changed(before, get_jwt_identity())  # the log names who (#19)
     return jsonify(result)
 
 

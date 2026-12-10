@@ -46,6 +46,7 @@ def create_app():
         from .system import system
         from .camera.camera import camera
         from .push.push import push
+        from .events.events import events
         # # from . import SocketIO_events
         # # Registering web Blueprints
         app.register_blueprint(auth)
@@ -53,4 +54,5 @@ def create_app():
         app.register_blueprint(system)
         app.register_blueprint(camera)
         app.register_blueprint(push)
+        app.register_blueprint(events)
     return app

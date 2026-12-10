@@ -27,7 +27,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from modules import LoopAlarmEvent, Notification, camera_alarm, cameras, onvif_events, query, rtsp_probe
+from modules import LoopAlarmEvent, Notification, camera_alarm, cameras, event_log, onvif_events, query, rtsp_probe
 
 CHECK_SECONDS = 30
 OFFLINE_SECONDS = 120
@@ -36,7 +36,6 @@ RENEW_SECONDS = onvif_events.TERMINATION_SECONDS // 2
 FIRST_RETRY_SECONDS = 5
 MAX_RETRY_SECONDS = 60
 AUTH_RETRY_SECONDS = 5 * 60
-LOG_USER = 'LufiHome'  # CameraLog.UserName of what LufiHome itself logs
 
 _watchers = {}  # CameraID -> (login, Watcher)
 _down_since = {}  # CameraID -> monotonic time the camera was first seen unreachable
@@ -252,7 +251,8 @@ def check_online():
 
 def _report(camera, action, send, notify):
     print(f"Camera {camera['Name']}: {action}")
-    steps = [lambda: query.insert_CameraLog(camera['CameraID'], LOG_USER, action), _broadcast]
+    kind = event_log.CAMERA_ONLINE if action == 'online' else event_log.CAMERA_OFFLINE
+    steps = [lambda: event_log.record(kind, sensorName=camera['Name'], cameraID=camera['CameraID']), _broadcast]
     if notify:
         steps.insert(1, send)
     for step in steps:

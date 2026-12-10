@@ -141,6 +141,24 @@ class NotificationTest(unittest.TestCase):
         Notification.alarm(43, 'Garáž', 'Garáž – pohyb', 'Garáž', datetime(2026, 12, 9, 14, 32))
         self.assertEqual(self.push.payload()['body'], 'Pohyb na kameře Garáž · 14:32')
 
+    def test_alarm_with_its_first_snapshot(self):
+        link = '/api/snapshots/0b6c?exp=1&sig=abc'
+        Notification.alarm(43, 'Garáž', 'Garáž – pohyb', 'Garáž', datetime(2026, 12, 9, 14, 32), image=link)
+        self.assertEqual(self.push.payload()['image'], link)
+        Notification.alarm(44, 'Garáž', 'Dveře')
+        self.assertNotIn('image', self.push.payload())
+
+    def test_low_disk_goes_to_the_admins_who_want_info(self):
+        Notification.disk_low(12)
+        self.assertEqual(self.push.calls, [])  # jarda, the admin, has info off
+        DB['users']['jarda']['NotifyInfo'] = 1
+        Notification.disk_low(12)
+        self.assertEqual(sorted(self.push.endpoints()), ['https://push/jarda-pc', 'https://push/jarda-phone'])
+        payload = self.push.payload()
+        self.assertEqual(payload['title'], '⚠️ Málo místa na disku')
+        self.assertEqual(payload['body'], 'Smazáno 12 nejstarších snímků z poplachů')
+        self.assertEqual(payload['url'], '/events')
+
     def test_other_notifications_are_normal_urgency_and_open_the_dashboard(self):
         Notification.camera_offline('Garáž', datetime(2026, 12, 9, 14, 30))
         payload = self.push.payload()
@@ -284,7 +302,7 @@ class DeliveryThreadTest(unittest.TestCase):
                 pass
 
         done = threading.Event()
-        with mock.patch.object(Notification.threading, 'Thread', NeverRuns):
+        with mock.patch.object(threading, 'Thread', NeverRuns):
             Notification._start(done.set)
         self.assertTrue(done.wait(5), 'delivery waited on a thread that never runs')
 

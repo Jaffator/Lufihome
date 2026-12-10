@@ -8,7 +8,7 @@ import unittest
 from datetime import datetime
 from unittest import mock
 
-from tests.test_cameras_api import DB, CamerasApiBase, SocketIO_events
+from tests.test_cameras_api import DB, CamerasApiBase, SocketIO_events, events
 
 from modules import LoopAlarmEvent, Notification, camera_motion, onvif_events  # noqa: E402
 
@@ -143,7 +143,7 @@ class MotionTest(CamerasApiBase):
         self.assertEqual(name, 'Garáž')
         # since = when it went down (121 s ago), shown as "od HH:MM"
         self.assertAlmostEqual((datetime.now() - since).total_seconds(), 121, delta=5)
-        self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline')])
+        self.assertEqual(events(), [('camera_offline', 'Garáž', self.cid, None, None)])
         LoopAlarmEvent.alert.assert_not_called()  # a warning, not an alarm
 
     def test_offline_is_reported_once(self):
@@ -162,8 +162,8 @@ class MotionTest(CamerasApiBase):
         self.check(130)
         self.reachable(True)
         self.check(30)
-        self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline'),
-                                            (self.cid, camera_motion.LOG_USER, 'online')])
+        self.assertEqual(events(), [('camera_offline', 'Garáž', self.cid, None, None),
+                                    ('camera_online', 'Garáž', self.cid, None, None)])
         Notification.camera_online.assert_called_once()
         self.assertEqual(Notification.camera_online.call_args[0][0], 'Garáž')
 
@@ -175,8 +175,8 @@ class MotionTest(CamerasApiBase):
         self.check(30)
         Notification.camera_offline.assert_not_called()  # #8: not guarding = UI and log only
         Notification.camera_online.assert_not_called()
-        self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline'),
-                                            (self.cid, camera_motion.LOG_USER, 'online')])
+        self.assertEqual(events(), [('camera_offline', 'Garáž', self.cid, None, None),
+                                    ('camera_online', 'Garáž', self.cid, None, None)])
 
     def test_back_online_is_sent_when_offline_was_sent(self):
         DB['areas'][3]['Status'] = 'secured'
@@ -199,7 +199,7 @@ class MotionTest(CamerasApiBase):
         self.check(30)
         self.check(90)
         Notification.camera_offline.assert_not_called()
-        self.assertEqual(DB['camera_log'], [])
+        self.assertEqual(events(), [])
 
     def test_check_survives_errors(self):
         DB['areas'][3]['Status'] = 'secured'
@@ -210,7 +210,7 @@ class MotionTest(CamerasApiBase):
             self.check(130)
         finally:
             Notification.camera_offline.side_effect = None
-        self.assertEqual(DB['camera_log'], [(self.cid, camera_motion.LOG_USER, 'offline')])
+        self.assertEqual(events(), [('camera_offline', 'Garáž', self.cid, None, None)])
 
 
 class FakePullPoint:
