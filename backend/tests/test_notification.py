@@ -251,5 +251,50 @@ class NotificationTest(unittest.TestCase):
         self.assertEqual(self.push.calls, [])
 
 
+
+class DeliveryThreadTest(unittest.TestCase):
+    """Alarms come from RPi.GPIO's own C thread, where a gevent greenlet would
+    never be scheduled: delivery runs in one real OS thread of its own."""
+
+    def test_jobs_run_in_a_native_worker_thread(self):
+        import threading
+        done = threading.Event()
+        seen = []
+
+        def job(x):
+            seen.append((x, threading.get_ident()))
+            done.set()
+
+        caller = threading.get_ident()
+        Notification._start(job, 7)
+        self.assertTrue(done.wait(5), 'job never ran')
+        self.assertEqual(seen[0][0], 7)
+        self.assertNotEqual(seen[0][1], caller)
+
+    def test_does_not_depend_on_threading_thread(self):
+        """Under gevent threading.Thread is a greenlet: started from the GPIO
+        callback thread it never runs. Simulated: a Thread that never starts."""
+        import threading
+
+        class NeverRuns:
+            def __init__(self, *a, **k):
+                self.daemon = True
+
+            def start(self):
+                pass
+
+        done = threading.Event()
+        with mock.patch.object(Notification.threading, 'Thread', NeverRuns):
+            Notification._start(done.set)
+        self.assertTrue(done.wait(5), 'delivery waited on a thread that never runs')
+
+    def test_a_failing_job_does_not_stop_the_worker(self):
+        import threading
+        done = threading.Event()
+        Notification._start(lambda: 1 / 0)
+        Notification._start(done.set)
+        self.assertTrue(done.wait(5))
+
+
 if __name__ == '__main__':
     unittest.main()

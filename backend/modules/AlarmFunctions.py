@@ -127,6 +127,8 @@ def unsecure_all_house():
 
 def confirmBeep(type):  # type = 'armed' or 'disarmer
     sirenPin = sireneOutput()
+    if sirenPin is None:
+        return  # no siren set up in Setting -> Outputs
     GPIO.setup(sirenPin, GPIO.OUT)
     if type == 'armed':
         confirmBeepTime = 1.5
@@ -141,9 +143,8 @@ def confirmBeep(type):  # type = 'armed' or 'disarmer
 
 
 def sireneOutput():
-    sirene = query.get_Outputs('siren')
-    for item in sirene:
-        if item['Name'] == 'siren':
-            sirenPin = item['DigitalPin']
-            break
-    return int(sirenPin)
+    """GPIO pin of the 'siren' output, or None when none is set up."""
+    for item in query.get_Outputs('siren') or []:
+        if item['Name'] == 'siren' and item['DigitalPin'] is not None:
+            return int(item['DigitalPin'])
+    return None

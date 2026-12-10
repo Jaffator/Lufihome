@@ -42,6 +42,7 @@ _lock = threading.Lock()
 _applied = {}  # CameraID -> (guard, host, cloud password) last set on the camera
 _failed = set()  # CameraIDs whose last attempt failed
 _arm_failure_sent = set()  # CameraIDs whose failure to guard was notified (#18)
+_raised = {}  # CameraID -> AreaID whose alarm this camera's motion raised (red frame)
 _controllers = {}  # CameraID -> ((host, cloud password), controller)
 _auth_refused = {}  # CameraID -> ((host, cloud password), monotonic time of the refusal)
 _pool = None
@@ -60,15 +61,28 @@ def wants_guard(camera, statuses):
 
 
 def with_guard_state(dashboard):
-    """Add guarding / manual / guardFailed to the Dashboard camera list."""
+    """Add guarding / manual / guardFailed / alarm to the Dashboard camera list.
+
+    alarm: this camera's motion raised the alarm of a zone still in alert
+    (the frame blinks red until the zone is disarmed).
+    """
     statuses = area_statuses()
     rows = {c['CameraID']: c for c in query.get_Cameras()}
+    for cid, areaID in list(_raised.items()):
+        if statuses.get(areaID) != 'alert':
+            _raised.pop(cid, None)  # disarmed since
     for item in dashboard:
         camera = rows.get(item['CameraID'])
         item['guarding'] = bool(camera and wants_guard(camera, statuses))
         item['manual'] = bool(camera and camera.get('ManualOverride') is not None)
         item['guardFailed'] = item['CameraID'] in _failed
+        item['alarm'] = item['CameraID'] in _raised
     return dashboard
+
+
+def raised_alarm(cameraID, areaID):
+    """This camera's motion raised the alarm of areaID (camera_motion)."""
+    _raised[cameraID] = areaID
 
 
 # ---------------- changes ----------------
@@ -83,6 +97,9 @@ def zones_changed(before):
     try:
         after = area_statuses() if before is not None else {}
         flipped = {a for a in after if (before.get(a) in GUARDED) != (after[a] in GUARDED)}
+        for cid, areaID in list(_raised.items()):
+            if after.get(areaID) != 'alert':
+                _raised.pop(cid, None)  # alarm over: frame no longer red
         if flipped:
             for camera in query.get_Cameras():
                 if camera.get('ManualOverride') is None:
@@ -125,6 +142,7 @@ def reset():
     _applied.clear()
     _failed.clear()
     _arm_failure_sent.clear()
+    _raised.clear()
     _controllers.clear()
     _auth_refused.clear()
 

@@ -30,6 +30,7 @@ class MotionTest(CamerasApiBase):
             p.start()
             self.addCleanup(p.stop)
         camera_motion.reset()
+        camera_motion.camera_alarm.reset()
         LoopAlarmEvent.reset_mock()
         Notification.reset_mock()
         self.cid = self.add()  # in zone 3
@@ -103,6 +104,24 @@ class MotionTest(CamerasApiBase):
         self.clock.now += 1
         camera_motion.motion(self.cid)
         LoopAlarmEvent.alert.assert_called_once_with(self.sensor, 3)
+
+    # ---------------- camera in alarm: red blinking frame ----------------
+    def test_camera_that_raised_the_alarm_is_in_alarm_until_disarmed(self):
+        self.assertFalse(self.state()['alarm'])
+        DB['areas'][3]['Status'] = 'secured'
+        camera_motion.motion(self.cid)
+        DB['areas'][3]['Status'] = 'alert'  # what LoopAlarmEvent.alert (a mock here) does
+        self.assertTrue(self.state()['alarm'])
+        SocketIO_events.broadcast_cameras.assert_called()
+        DB['areas'][3]['Status'] = 'unsecured'  # disarmed
+        self.assertFalse(self.state()['alarm'])
+        DB['areas'][3]['Status'] = 'alert'  # a later alarm raised by another sensor
+        self.assertFalse(self.state()['alarm'])
+
+    def test_alarm_raised_by_another_sensor_is_not_the_cameras(self):
+        DB['areas'][3]['Status'] = 'alert'
+        camera_motion.motion(self.cid)  # zone already in alert: no new alarm
+        self.assertFalse(self.state()['alarm'])
 
     # ---------------- offline / online ----------------
     def reachable(self, up):

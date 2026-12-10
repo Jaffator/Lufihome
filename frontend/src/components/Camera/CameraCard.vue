@@ -18,7 +18,8 @@
             variant="text"
             density="comfortable"
             :icon="dotIcon(camera, i === index)"
-            :aria-label="camera.Name + (camera.online ? '' : ' (offline)')"
+            :color="camera.alarm ? 'red' : undefined"
+            :aria-label="camera.Name + (camera.online ? '' : ' (offline)') + (camera.alarm ? ' (poplach)' : '')"
             @click="index = i"
           ></v-btn>
         </div>

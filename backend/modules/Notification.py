@@ -10,13 +10,16 @@ only). An alarm opens its detail (/events?alarm=<id>) and is sent with
 Urgency high; everything else opens the Dashboard. The tag replaces an earlier
 notification of the same kind instead of piling them up.
 
-Sending never blocks or raises in the caller: it runs in its own thread. A
+Sending never blocks or raises in the caller: it runs in one delivery thread
+(a real OS thread, see _start). A
 device the push service no longer knows (404 / 410) is deleted; a busy push
 service (429 / 5xx, or no answer) gets one more try, then the failure is only
 printed. VAPID keys come from the environment (.env.example).
 """
+import _thread
 import json
 import os
+import queue
 import threading
 import time
 from datetime import datetime
@@ -123,10 +126,38 @@ def send(kind, payload, urgency='normal'):
     _start(_deliver, users, payload, urgency)
 
 
+def _original(module, name, default):
+    """The stdlib object gevent's monkey patching replaced (or default)."""
+    try:
+        from gevent import monkey
+        return monkey.get_original(module, name)
+    except ImportError:
+        return default
+
+
+_jobs = None
+_jobs_lock = _original('threading', 'Lock', threading.Lock)()
+
+
 def _start(fn, *args):
-    thread = threading.Thread(target=fn, args=args, name='web-push')
-    thread.daemon = True
-    thread.start()
+    """Run fn(*args) in the one delivery thread: a real OS thread, not a
+    greenlet. Alarms are raised in RPi.GPIO's own C thread, where a greenlet
+    (gevent's threading.Thread) is never scheduled, so the push never went."""
+    global _jobs
+    with _jobs_lock:
+        if _jobs is None:
+            _jobs = _original('queue', 'SimpleQueue', queue.SimpleQueue)()
+            _original('_thread', 'start_new_thread', _thread.start_new_thread)(_work, (_jobs,))
+    _jobs.put((fn, args))
+
+
+def _work(jobs):
+    while True:
+        fn, args = jobs.get()
+        try:
+            fn(*args)
+        except Exception as err:
+            print(f'Web Push: delivery failed: {err!r}')
 
 
 def _vapid():

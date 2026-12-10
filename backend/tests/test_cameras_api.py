@@ -196,7 +196,7 @@ class CamerasApiTest(CamerasApiBase):
         r = self.get('/api/cameras')
         self.assertEqual(r.get_json(), [{'CameraID': cid, 'Name': 'Garáž', 'StreamID': stream,
                                          'online': True, 'offlineSince': None, 'lastMotion': None,
-                                         'guarding': False, 'manual': False, 'guardFailed': False}])
+                                         'guarding': False, 'manual': False, 'guardFailed': False, 'alarm': False}])
         SocketIO_events.broadcast_cameras.assert_called()
 
     def test_added_camera_gets_a_motion_sensor_in_its_zones(self):

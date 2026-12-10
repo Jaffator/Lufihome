@@ -78,7 +78,9 @@ def motion(cameraID):
             areaID = alarm_area(camera)
             if areaID is not None:
                 print(f"Camera {camera['Name']}: motion in a secured zone, alarm")
+                camera_alarm.raised_alarm(cameraID, areaID)  # red frame on the Dashboard
                 LoopAlarmEvent.alert(camera['SensorID'], areaID)
+                _broadcast()
         now = time.monotonic()
         last = _last_written.get(cameraID)
         if last is None or now - last >= MOTION_REFRESH_SECONDS:
