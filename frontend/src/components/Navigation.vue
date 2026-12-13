@@ -34,7 +34,7 @@
     <nav id="main-navbar" class="navbar fixed-top navbar-light bg-dark" v-bind:style="{ 'margin-left': marginLeft }">
       <!-- Container wrapper -->
       <div class="container-fluid">
-        <div class="d-flex mb-n1 gap-4 align-items-center">
+        <div class="d-flex gap-3 align-items-center">
           <!-- Hamburger button -->
           <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-controls="offcanvasExample">
             <span class="hamburger-box">
@@ -44,7 +44,7 @@
           <!-- Mobile Offcanvas Sidebar -->
           <div class="offcanvas offcanvas-start text-bg-dark" data-bs-dismiss="offcanvas" tabindex="-1" id="mobileSidebar" aria-labelledby="offcanvasExampleLabel">
             <div class="offcanvas-header">
-              <h5 class="offcanvas-title" id="mobileSidebar"><img class="brand-mark" src="/img/icons/lufihome.svg" width="26" height="26" alt="" /> LufiHome</h5>
+              <h5 class="offcanvas-title" id="mobileSidebar"><img class="brand-mark" src="/img/icons/lufihome.svg" width="26" height="26" alt="" />LufiHome</h5>
             </div>
             <div class="offcanvas-body">
               <Sidebar display="inline" />
@@ -249,7 +249,8 @@ export default {
     display: none;
   }
   .navbar-toggler {
-    display: inline;
+    display: inline-flex;
+    align-items: center;
   }
 }
 
@@ -283,7 +284,17 @@ export default {
   color: #0d6efd;
 }
 .navbar-brand {
-  margin-left: 0px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+}
+.offcanvas-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .brand {
   display: inline-flex;
@@ -292,7 +303,8 @@ export default {
   cursor: pointer;
 }
 .brand-mark {
-  vertical-align: -6px;
+  display: block;
+  flex: none;
 }
 .router-link-exact-active {
   background: #0d6efd;

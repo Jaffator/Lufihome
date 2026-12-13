@@ -5,6 +5,8 @@ module.exports = defineConfig({
     name: "LufiHome",
     themeColor: "#0F8A4A",
     msTileColor: "#0F8A4A",
+    // ?v=2 on the icon links: browsers cache favicons hard, a new URL makes them fetch the new logo
+    assetsVersion: "2",
     iconPaths: {
       faviconSVG: "img/icons/lufihome.svg",
       favicon32: "img/icons/favicon-32x32.png",
