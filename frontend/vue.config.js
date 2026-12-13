@@ -3,7 +3,8 @@ module.exports = defineConfig({
   pwa: {
     // the logo's sources are public/img/icons/*.svg; scripts/make-icons.sh renders the PNGs
     name: "LufiHome",
-    themeColor: "#0F8A4A",
+    // status and navigation bars of the installed app: the dark header colour, not the logo green
+    themeColor: "#212529",
     msTileColor: "#0F8A4A",
     // ?v=2 on the icon links: browsers cache favicons hard, a new URL makes them fetch the new logo
     assetsVersion: "2",
@@ -19,7 +20,7 @@ module.exports = defineConfig({
       short_name: "LufiHome",
       start_url: "/",
       display: "standalone",
-      background_color: "#0F8A4A",
+      background_color: "#0F8A4A", // splash screen: the logo's green, so its tile shows no edge
       icons: [
         { src: "/img/icons/android-chrome-192x192.png", sizes: "192x192", type: "image/png" },
         { src: "/img/icons/android-chrome-512x512.png", sizes: "512x512", type: "image/png" },
