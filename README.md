@@ -26,11 +26,12 @@ Live instance: [lufihome.cz](https://lufihome.cz) (private, login required)
 - **Wireless remote**: physical ON/OFF remote buttons wired as inputs arm and disarm the whole house without the app.
 - **Live sensors**: magnetic door/window contacts and PIR motion sensors on the Pi's GPIO; every state change is pushed to all open browsers over WebSockets.
 - **Garage gate**: open/close from the phone, two magnetic sensors report *Open / Opening / Closing / Closed*.
-- **Cameras**: Tapo cameras added in Setting (each with a motion sensor that joins zones), live view with sound in a Dashboard carousel with online/offline state, at home and from outside, through go2rtc behind the same login. Logging out everywhere closes running streams.
+- **Cameras**: Tapo cameras added in Setting (each with a motion sensor that joins zones), live view with sound in a Dashboard carousel with online/offline state, at home and from outside, through go2rtc behind the same login. Logging out everywhere closes running streams. A camera guards with its zones (after the exit delay): LufiHome turns its motion/person detection and its own siren alarm on, and off again (silencing the siren) when the zone is disarmed; a manual guard switch under the picture lasts until the zone is next secured or unsecured and is logged.
 - **Temperatures**: Tuya Wi-Fi thermometers (Tuya Cloud API) and wired DHT22 sensors, stored on change and shown as daily charts (TempLog).
-- **Alarm log**: every triggered sensor is recorded with zone and time, filterable by date, with unread-alarm badges per user.
-- **Push notifications** via Pushbullet to users who opted in.
-- **User management**: multiple accounts, JWT cookie auth with CSRF protection, per-user notification settings.
+- **Event log**: one log of everything that is also notified: alarms (zone, sensor or camera), camera offline / online, failed arming, camera switched by hand, armed / disarmed with who did it. Filter *Poplachy / Vše* and by date, unread badge for alarms and alerts per user.
+- **Alarm snapshots**: an alarm in a zone with cameras takes 3 snapshots (at 0, +3 and +8 s) from each online camera of the zone; the log shows the first with the count, the alarm's detail a gallery by camera (full screen on tap). Only for logged-in users; the alarm notification carries the first snapshot through a link signed for 2 hours (Android shows it). Kept 90 days by default (Setting &rarr; Others, 0 = forever); with under 1 GB free the oldest go first and the admins are told.
+- **Push notifications**: Web Push to every device a user allowed it on (Android in the browser, iPhone 16.4+ as the app added to the home screen). Alerts (alarm, camera offline / online, failed arming) and, if wanted, info (armed / disarmed, camera switched by hand); tapping an alarm opens it.
+- **User management**: multiple accounts, JWT cookie auth with CSRF protection, per-user notification switches (alerts on by default, info off) and devices.
 
 ## Architecture
 
@@ -55,7 +56,7 @@ flowchart LR
     end
 
     TUYA["Tuya Cloud API"]
-    PUSH["Pushbullet"]
+    PUSH["Web Push services<br/>(FCM, Apple, Mozilla)"]
 
     SPA -- "HTTPS /api (axios, JWT cookie)" --> NGINX
     SPA <-- "WebSocket /socket.io" --> NGINX
@@ -83,15 +84,22 @@ The backend is a single Gunicorn process with a gevent WebSocket worker. `Main.p
 | App factory | `web/__init__.py` | Flask, CORS, JWT (cookies + CSRF), Socket.IO, registers blueprints |
 | Auth API | `web/auth/auth.py` | `/api/auth/login`, `logout`, `checktoken` |
 | Alarm API | `web/alarm/alarm.py` | areas, area definitions (sensor &rarr; zone), sensors, outputs, night mode, alarm code, arm / disarm / siren off |
-| System API | `web/system/system.py` | users, settings, Pushbullet, gate switch, alarm log, unread messages |
+| System API | `web/system/system.py` | users (with notification switches and device count), settings, gate switch, alarm log, unread messages |
+| Push API | `web/push/push.py` | this user's notification devices: VAPID public key, subscribe, list, remove, test notification |
+| Events API | `web/events/events.py` | `/api/events` (the one log, by days, `filter=alarms\|all`), `/api/events/alarm/<id>` (an alarm with its snapshots by camera), `/api/snapshots/<uuid>` (a JPEG for a logged-in user or a signed link, through nginx `X-Accel-Redirect`) |
 | Socket.IO | `web/SocketIO_events.py` | `broadcast_sensorState`, `broadcast_updatedAreas`, `broadcast_gateState`, `broadcast_houseall`, `broadcast_nightmode`, `updateAlarmEvents`, ... |
 | Alarm event loop | `modules/LoopAlarmEvent.py` | registers a GPIO edge interrupt for every sensor from the DB, evaluates events, re-initialises on `reinit_alarm` |
 | Arming beeper | `modules/LoopAlarmArmBeep.py` | short beeps during the exit delay |
 | Siren | `modules/LoopAlarmSireneSound.py` | drives the siren while an alert is active |
 | Alarm helpers | `modules/AlarmFunctions.py` | shared state (`arming`, `alert`, sensor cache, queue), secure / unsecure house, confirm beeps |
 | Garage gate | `modules/GarageGate.py` | pulses the gate relay, derives gate state from two contacts |
-| Notifications | `modules/Notification.py` | Pushbullet messages to subscribed users |
+| Notifications | `modules/Notification.py`, `frontend/src/service-worker.js` | Web Push (pywebpush, VAPID) in a background thread to every device of users with `NotifyAlert` / `NotifyInfo` on; short Czech texts; alarm with `Urgency: high`, TTL 1 h; gone devices (404/410) deleted, 429/5xx retried once. The service worker (PWA, InjectManifest) shows them and opens the app on tap |
 | Cameras | `modules/cameras.py`, `modules/go2rtc.py`, `modules/rtsp_probe.py`, `web/camera/camera.py` | cameras in Setting, registers their streams in go2rtc (at start, on change, every 30 s), connection test, online check |
+| Camera alarm | `modules/camera_alarm.py` | turns each camera's detection and own alarm on/off with its zones or the manual switch, through the Tapo bridge (`deploy/tapo-bridge`, recent pytapo in Docker) in one native thread; retries every 60 s, never raises |
+| Camera motion | `modules/camera_motion.py`, `modules/onvif_events.py` | one thread per camera holds an ONVIF pull-point subscription (port 2020, camera account, small own SOAP client: the Pi's Python 3.9 has no current ONVIF library) and subscribes again after an outage; motion in a secured zone alerts through the camera's motion sensor like any other sensor (`LoopAlarmEvent.alert`), unless the camera is switched off by hand; RTSP port silent for 2 min = "offline" warning, not an alarm (always in the event log, a notification only while the camera guards), and "online" when it is back |
+| Event log | `modules/event_log.py` | writes every event to `AlarmEventLog` with its `Type`, marks alerts unread; arming / disarming with who did it |
+| Snapshots | `modules/snapshots.py` | the alarm's snapshot series from go2rtc (`frame.jpeg`) in a native thread, notification with the first, HMAC-signed links, daily retention cleanup |
+| Native threads | `modules/native_thread.py` | real OS threads under gevent: work started from RPi.GPIO's C thread (alarms) must not be a greenlet |
 | Temperatures | `modules/LoopReadTemperature.py`, `classes/temperature.py` | polymorphic `TuyaSensor` / `DHT22Sensor`, writes to TempLog when the value changes by more than 0.2 °C |
 | Data access | `modules/database.py`, `modules/query.py` | MariaDB connection and all SQL queries |
 
@@ -104,7 +112,7 @@ sequenceDiagram
     participant API as Flask API
     participant Loop as Alarm thread
     participant HW as GPIO (sensors, siren)
-    participant Push as Pushbullet
+    participant Push as Web Push
 
     User->>App: select zones, tap ARM
     App->>API: /api/startBeeping
@@ -116,8 +124,8 @@ sequenceDiagram
     Loop-->>App: broadcast_sensorState
     Loop->>Loop: sensor belongs to a secured zone?
     Loop->>HW: siren on
-    Loop->>Push: "Area: Garage, Sensor: Door"
     Loop->>API: AlarmEventLog + UnreadMsg
+    Loop->>Push: "🚨 Poplach – Garáž / Dveře · 14:32"
     Loop-->>App: updateAlarmEvents, zone = alert
 
     User->>App: enter code
@@ -141,16 +149,19 @@ Vue 3 single-page app built with Vuetify 3 (Material Design, dark theme, mobile 
 | Table | Content |
 |---|---|
 | `Sensors` | name, type (`magnet`, `pir`, `remote alarm ON/OFF`, `Tuya`, `DHT22`, `Tapo` = camera motion without pin), GPIO pin or Tuya device id |
-| `Cameras` | name, address, encrypted camera account, go2rtc stream, its motion sensor |
+| `Cameras` | name, address, encrypted camera account, go2rtc stream, its motion sensor, manual guard switch (`ManualOverride`: NULL = zone decides, 1/0) |
+| `CameraLog` | old manual guard switch log, moved into `AlarmEventLog` and no longer written |
 | `Areas` | zones and their status (`unsecured`, `secured`, `alert`) |
 | `AreaDefiniton` | which sensors belong to which zone |
 | `Nightmode` | zones armed in night mode |
 | `Outputs` | outputs such as siren and gate relay |
-| `AlarmEventLog` | triggered alarms with sensor and time |
-| `UnreadMsg` | unread alarm notifications per user |
+| `AlarmEventLog` | the one event log: `Type` (`alarm`, `camera_offline`, `camera_online`, `arm_failed`, `camera_guard`, `armed`, `disarmed`), zone, sensor or camera name, `CameraID`, `UserName` (who), `Detail`, time |
+| `AlarmSnapshots` | an alarm's snapshots: UUID, alarm, camera, 1-3, file under `SNAPSHOT_DIR` (NULL = could not be taken), time |
+| `UnreadMsg` | unread alarms and alerts per user |
+| `PushSubscriptions` | Web Push devices: user, endpoint and keys, device name, last successful delivery |
 | `TempLog` | temperature history |
-| `Users` | accounts, roles, notification settings |
-| `Setting` | alarm code, delays, encrypted Tuya API credentials and Tapo account password, gate sensors |
+| `Users` | accounts, roles, notification switches `NotifyAlert` / `NotifyInfo` |
+| `Setting` | alarm code, delays, encrypted Tuya API credentials and Tapo account password, gate sensors, `SnapshotRetentionDays` |
 
 ## Tech stack
 
@@ -159,7 +170,7 @@ Vue 3 single-page app built with Vuetify 3 (Material Design, dark theme, mobile 
 | Hardware | Raspberry Pi, magnetic contacts, PIR sensors, wireless remote, siren and gate relay on GPIO, DHT22, Tuya Wi-Fi thermometers |
 | Backend | Python, Flask, Flask-SocketIO (gevent), Flask-JWT-Extended, Flask-RESTful, Gunicorn, RPi.GPIO |
 | Database | MariaDB |
-| Integrations | Tuya Cloud API, Pushbullet |
+| Integrations | Tuya Cloud API, Web Push (pywebpush) |
 | Frontend | Vue 3, Vuetify 3, Vuex, Vue Router, Socket.IO client, Axios |
 
 ## Project structure
@@ -168,10 +179,10 @@ Vue 3 single-page app built with Vuetify 3 (Material Design, dark theme, mobile 
 backend/
   Main.py              entry point, starts the background threads
   gunicorn_config.py
-  web/                 Flask app: auth, alarm and system blueprints, Socket.IO events
-  modules/             alarm loops, garage gate, temperatures, notifications, DB queries
+  web/                 Flask app: auth, alarm, system, camera, push and events blueprints, Socket.IO events
+  modules/             alarm loops, garage gate, temperatures, notifications (Web Push), event log, snapshots, DB queries
   classes/             temperature sensor classes (Tuya, DHT22)
-  _documents/          Raspberry Pi pinout, run command
+  _documents/          Raspberry Pi pinout, run command, DB migrations, VAPID key generator
 frontend/
   src/views/           pages
   src/components/      cards and settings dialogs
@@ -179,14 +190,14 @@ frontend/
   src/plugins/         Vuetify, Socket.IO -> store bridge
 deploy/
   go2rtc/              go2rtc config and systemd unit (camera streams)
-  nginx/               /api/ws proxy to go2rtc with auth_request and Origin check
+  nginx/               /api/ws proxy to go2rtc with auth_request and Origin check, internal snapshot location
   wifi/                systemd unit that keeps Wi-Fi power saving off
 docs/screenshots/
 ```
 
 ## Running it
 
-Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, MariaDB.
+Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, MariaDB; for the camera alarm also Docker with Compose.
 
 1. **Configuration**: copy `.env.example` to `.env`, fill in the database credentials and generate fresh secrets (commands are in the file). Export the variables in the shell or the systemd service that runs the backend. The backend refuses to start without them.
 2. **Backend**
@@ -206,7 +217,9 @@ Requirements: Raspberry Pi OS (GPIO features need a Pi), Python 3.9+, Node.js, M
    ```
    The API and Socket.IO URLs are set in `src/axios.js`, `src/api.js` and `src/socket.js`.
 4. Serve `frontend/dist` and proxy `/api` and `/socket.io` to the backend with nginx, behind HTTPS.
-5. **Cameras** (optional): run `backend/_documents/migrations/2026-12-09_cameras.sql`, install go2rtc as a service with `deploy/go2rtc/` (its config stays read-only and has no streams: Flask registers one per camera through go2rtc's localhost API), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands. Cameras are then added in Setting &rarr; Cameras (camera account from the Tapo app, zones, connection test); an existing setup with the garage camera in `go2rtc.env` must add it there again.
+5. **Notifications**: run `backend/_documents/migrations/2026-12-10_web_push.sql` when deploying this version (it replaces `SendMsg` with `NotifyAlert` / `NotifyInfo` and drops the Pushbullet columns), generate a VAPID key pair with `python backend/_documents/gen_vapid_keys.py` and put it with `VAPID_SUBJECT` into `.env` (never into the repo; a new pair means every device has to allow notifications again). `pip uninstall pushbullet.py` removes the old library. Each user then opens Edit account &rarr; "Povolit notifikace na tomto zařízení" on every phone; on an iPhone first add LufiHome to the home screen. The Pi needs outgoing HTTPS to the push services (`*.push.apple.com`, `fcm.googleapis.com`). Push only works in the production build (`npm run build`), served over HTTPS.
+6. **Cameras** (optional): run `backend/_documents/migrations/2026-12-09_cameras.sql`, install go2rtc as a service with `deploy/go2rtc/` (its config stays read-only and has no streams: Flask registers one per camera through go2rtc's localhost API), add `deploy/nginx/camera-maps.conf` to the `http` block and include `deploy/nginx/camera-ws.conf` in the HTTPS server. Only the WebSocket `/api/ws` is exposed, to logged-in users from `https://www.lufihome.cz` or `https://lufihome.cz`; go2rtc itself listens on `127.0.0.1` only. On a Pi on Wi-Fi also enable `deploy/wifi/wifi-powersave-off.service`. Each file starts with its install commands. Cameras are then added in Setting &rarr; Cameras (camera account from the Tapo app, zones, connection test); an existing setup with the garage camera in `go2rtc.env` must add it there again. For the camera alarm run `backend/_documents/migrations/2026-12-09_camera_alarm.sql`, start the Tapo bridge with `docker compose up -d --build` in `deploy/tapo-bridge/`, turn on Third-Party Compatibility in the Tapo app and enter the TP-Link account password in Setting &rarr; Cameras. The bridge runs recent pytapo, whose TPAP login newer camera firmware requires and which needs Python 3.11+ (more than the Pi's 3.9.2), listens on `127.0.0.1:8765` only (`TAPO_BRIDGE_URL` in LufiHome's env changes that) and gets the password from LufiHome with each call. If it is down, LufiHome keeps running and the cameras show "alarm kamery nenastaven"; `docker logs tapo-bridge-tapo-bridge-1` shows each call. An old in-process pytapo can be removed (`pip uninstall pytapo`). For camera motion as an alarm run `backend/_documents/migrations/2026-12-09_camera_motion.sql`; the camera sends motion only while it guards (its detection is on), over ONVIF on port 2020 with the camera account.
+7. **Event log and snapshots**: run `backend/_documents/migrations/2026-12-10_snapshots_event_log.sql` (it adds `Type` and the other columns to `AlarmEventLog`, moves `CameraLog` into it and creates `AlarmSnapshots`), set `SNAPSHOT_DIR`, `SNAPSHOT_SECRET` and `SNAPSHOT_ACCEL_PREFIX` in `.env` (commands in `.env.example`), create the directory for the user running the backend and include `deploy/nginx/snapshots.conf` in the HTTPS server with its `alias` set to `SNAPSHOT_DIR`. nginx must never serve that directory any other way.
 
 The database schema is not part of the repository yet; the tables above describe what the code expects.
 

@@ -3,15 +3,9 @@
 
   <v-container class="pa-1 mt-n1" fluid style="width: 100%">
     <v-card color="grey-darken-3" elevation="3" max-width="500" class="pa-0">
-      <template v-slot:title>
-        <v-spacer class="mt-3"></v-spacer>
-        <v-icon icon="mdi mdi-leak" size="30"></v-icon>
-        <text class="text-subtitle-3 ml-2 pa-0">Sensors</text>
-        <v-spacer class="mt-2"></v-spacer>
-      </template>
-      <template v-slot:append> </template>
+      <CardHeader icon="mdi-leak" title="Sensors" />
       <!------------ Sensors section ----------->
-      <v-container class="pa-1 mt-n3 ml-3">
+      <v-container class="pa-1 ml-3">
         <v-row no-gutters>
           <v-col cols="5">
             <text :style="{ color: '#757575' }">Name</text>
@@ -45,8 +39,10 @@
 <script>
 // import axios from "axios";
 import { mapState } from "vuex";
+import CardHeader from "../CardHeader.vue";
 
 export default {
+  components: { CardHeader },
   data() {
     return {
       data: [],

@@ -1,6 +1,6 @@
 <template>
   <!-- One camera of the carousel: streams only while active (visible slide, page shown) -->
-  <div ref="frame" class="frame">
+  <div ref="frame" class="frame" :class="{ alarm: camera.alarm }">
     <video ref="video" class="video" autoplay muted playsinline @volumechange="muted = $refs.video.muted"></video>
     <div v-if="!camera.online" class="center hatched flex-column ga-2 text-body-2">
       <v-icon size="32" icon="mdi-lan-disconnect"></v-icon>
@@ -18,6 +18,7 @@
     <div class="overlay d-flex align-center">
       <span class="text-body-2 font-weight-bold">{{ camera.Name }}</span>
       <v-chip v-if="!camera.online" class="ml-2" size="x-small" color="red-lighten-1" variant="flat">offline</v-chip>
+      <v-chip v-if="camera.alarm" class="ml-2 font-weight-bold" size="x-small" color="red" variant="flat" prepend-icon="mdi-alarm-light">POPLACH</v-chip>
       <v-spacer></v-spacer>
       <template v-if="camera.online">
         <v-btn size="small" variant="text" :icon="muted ? 'mdi-volume-off' : 'mdi-volume-high'" :aria-label="muted ? 'Zapnout zvuk' : 'Vypnout zvuk'" @click="toggleSound"></v-btn>
@@ -35,7 +36,7 @@ import { streamUrl } from "./cameras";
 
 export default {
   props: {
-    camera: { type: Object, required: true }, // {CameraID, Name, StreamID, online}
+    camera: { type: Object, required: true }, // {CameraID, Name, StreamID, online, alarm}
     active: { type: Boolean, default: false },
   },
   emits: ["refresh"],
@@ -111,6 +112,26 @@ export default {
 }
 .frame:fullscreen {
   border-radius: 0;
+}
+/* this camera's motion raised the alarm: blinking red frame until disarmed */
+.frame.alarm::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 4px solid #f44336;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: alarm-blink 0.8s steps(1, end) infinite;
+}
+@keyframes alarm-blink {
+  50% {
+    border-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame.alarm::after {
+    animation: none;
+  }
 }
 .video {
   width: 100%;

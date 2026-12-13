@@ -9,23 +9,17 @@
       <template v-slot:loader="{ isActive }">
         <v-progress-linear :active="isActive" color="red-lighten-1" height="5" indeterminate></v-progress-linear>
       </template>
-      <div class="d-flex mt-1">
-        <div class="d-flex align-center ml-2">
-          <v-icon v-bind:icon="state == 'armed' ? 'mdi-shield-lock' : 'mdi-shield-lock-open'" v-bind:color="state == 'armed' ? 'green-accent-3' : 'red-lighten-1'" size="30"></v-icon>
-          <span class="text-subtitle-3 ml-1">Home Alarm </span>
-        </div>
-        <div class="d-flex align-center ml-auto">
-          <!------------ Timer ----------->
-          <Transition><Timer @TimesUp="TimesUp" v-if="startTimer"></Timer> </Transition>
-          <v-dialog v-model="dialog_setting" fullscreen :scrim="false" transition="dialog-bottom-transition">
-            <template v-show="false" v-slot:activator="{ props }">
-              <!------------ Setting button ----------->
-              <v-btn :disabled="!$store.state.auth.admin" variant="text" v-bind="props" color="grey-darken-1" icon="mdi mdi-cog"></v-btn>
-            </template>
-            <AlarmSetting @closeSetting="CloseSetting()"></AlarmSetting>
-          </v-dialog>
-        </div>
-      </div>
+      <CardHeader :icon="state == 'armed' ? 'mdi-shield-lock' : 'mdi-shield-lock-open'" :color="state == 'armed' ? 'green-accent-3' : 'red-lighten-1'" title="Home Alarm">
+        <!------------ Timer ----------->
+        <Transition><Timer @TimesUp="TimesUp" v-if="startTimer"></Timer> </Transition>
+        <v-dialog v-model="dialog_setting" fullscreen :scrim="false" transition="dialog-bottom-transition">
+          <template v-show="false" v-slot:activator="{ props }">
+            <!------------ Setting button ----------->
+            <v-btn :disabled="!$store.state.auth.admin" variant="text" v-bind="props" color="grey-darken-1" icon="mdi mdi-cog"></v-btn>
+          </template>
+          <AlarmSetting @closeSetting="CloseSetting()"></AlarmSetting>
+        </v-dialog>
+      </CardHeader>
 
       <!------------ Arm/Disarm alarm ------------>
       <v-container class="pa-0 mb-3">
@@ -132,6 +126,7 @@ import AlarmSetting from "./AlarmSetting.vue";
 import Keyboard from "./Keyboard.vue";
 import Dialog from "../../components/Dialog.vue";
 import Timer from "../../components/Timer.vue";
+import CardHeader from "../../components/CardHeader.vue";
 import axios from "axios";
 import { mapState } from "vuex";
 export default {
@@ -157,6 +152,7 @@ export default {
     };
   },
   components: {
+    CardHeader,
     Timer,
     Keyboard,
     Dialog,

@@ -2,14 +2,12 @@
   <!------------ Cameras card (variant A from #9): carousel, one live camera at a time ----------->
   <v-container v-if="list.length" class="pa-1 mt-0 mb-1" fluid style="width: 100%">
     <v-card color="grey-darken-3" elevation="1" max-width="500" class="pa-0">
-      <template v-slot:title>
-        <v-icon class="ml-n1 mt-n2" icon="mdi-cctv" size="28"></v-icon>
-        <span class="text-subtitle-1 ml-2">Kamery</span>
-      </template>
+      <CardHeader icon="mdi-cctv" title="Kamery" />
       <div class="px-3 pb-3">
         <v-window v-model="index" :touch="list.length > 1">
           <v-window-item v-for="(camera, i) in list" :key="camera.CameraID" :value="i">
             <CameraView :camera="camera" :active="i === index && pageVisible" @refresh="refresh" />
+            <CameraGuard :camera="camera" />
           </v-window-item>
         </v-window>
         <div v-if="list.length > 1" class="d-flex justify-center mt-1">
@@ -20,7 +18,8 @@
             variant="text"
             density="comfortable"
             :icon="dotIcon(camera, i === index)"
-            :aria-label="camera.Name + (camera.online ? '' : ' (offline)')"
+            :color="camera.alarm ? 'red' : undefined"
+            :aria-label="camera.Name + (camera.online ? '' : ' (offline)') + (camera.alarm ? ' (poplach)' : '')"
             @click="index = i"
           ></v-btn>
         </div>
@@ -31,12 +30,14 @@
 
 <script>
 import CameraView from "./CameraView.vue";
+import CardHeader from "../CardHeader.vue";
+import CameraGuard from "./CameraGuard.vue";
 import { keepSelection } from "./carousel.mjs";
 
 const REFRESH_MS = 60000; // online/offline state while the page is shown
 
 export default {
-  components: { CameraView },
+  components: { CardHeader, CameraView, CameraGuard },
   data() {
     return {
       index: 0,

@@ -1,5 +1,5 @@
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions
+from modules import query, AlarmFunctions, event_log
 import time
 
 
@@ -26,7 +26,7 @@ def arming_beep_thread():
         if armingStop == False:
             if AlarmFunctions.beep_request_app == False:
                 print('secure all house becouse request came from remote key')
-                AlarmFunctions.secure_all_house()
+                AlarmFunctions.secure_all_house(event_log.REMOTE_KEY)
             else:
                 print('do nothing beacouse request came from app')
                 AlarmFunctions.beep_request_app = False

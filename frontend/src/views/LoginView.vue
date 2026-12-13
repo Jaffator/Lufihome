@@ -1,6 +1,6 @@
 <template>
-  <v-img class="mx-auto my-2 mt-15" max-width="50" src="@/assets/logo.png"></v-img>
-  <p class="logoname text-center text-h6 font-weight-medium">Lufihome</p>
+  <img class="logomark d-block mx-auto mt-15 mb-2" src="/img/icons/lufihome.svg" width="56" height="56" alt="" />
+  <p class="logoname text-center text-h6 font-weight-medium">LufiHome</p>
   <v-container>
     <div :class="{ shake: disabled }">
       <v-slide-y-transition>

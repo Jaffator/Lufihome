@@ -1,12 +1,37 @@
 import RPi.GPIO as GPIO
-from modules import query, AlarmFunctions, Notification, GarageGate
+from modules import query, AlarmFunctions, Notification, GarageGate, event_log, snapshots
 from web import SocketIO_events
-import time
 from queue import Queue
 from datetime import datetime
 
 
 GPIO.setwarnings(False)
+
+
+def alert(sensorID, areaID):
+    """Alarm in a zone: siren, alarm log, snapshots, notification.
+
+    By SensorID, not by pin: camera motion sensors (modules/camera_motion)
+    have no GPIO pin and call this from their own thread.
+    """
+    AlarmFunctions.alert = True
+    areaName = query.get_AreaName_byID(areaID)[0]['AreaName']
+    sensorName = query.get_sensor_name_by_id(sensorID)
+    try:
+        camera = next((c for c in query.get_Cameras() if c['SensorID'] == sensorID), None)
+    except Exception as err:
+        print(f'Alarm: cameras not read: {err!r}')
+        camera = None
+    query.set_Actual_areaStatus(areaID, 'alert')
+    eventID = query.set_Alert_Log(sensorID, areaID, camera['CameraID'] if camera else None)
+    AlarmFunctions.set_unread_msg('alarm', True)
+    SocketIO_events.broadcast_updatedAlarmEvent()
+    SocketIO_events.broadcast_updatedAreas()
+
+    def notify(image):  # Web Push (#18) with the first snapshot (#19); opens this alarm
+        Notification.alarm(eventID, areaName, sensorName, camera['Name'] if camera else None, image=image)
+
+    snapshots.capture_alarm(eventID, areaID, notify)
 
 
 def event_alarm_thread():
@@ -30,19 +55,6 @@ def event_alarm_thread():
             print('----- Already secured  -----')
             AlarmFunctions.arming = False
             AlarmFunctions.confirmBeep('armed')
-
-    def __alert(sensorID, areaID):
-        # by SensorID: camera motion sensors (slice #17) have no GPIO pin
-        AlarmFunctions.alert = True
-        areaName = query.get_AreaName_byID(areaID)[0]['AreaName']
-        sensorName = query.get_sensor_name_by_id(sensorID)
-        Notification.send_notification(
-            'all', Notification.alert, f'Area: {areaName} \nSensor: {sensorName} \n{time.ctime()}')
-        query.set_Actual_areaStatus(areaID, 'alert')
-        query.set_Alert_Log(sensorID, areaID)
-        AlarmFunctions.set_unread_msg('alarm', True)
-        SocketIO_events.broadcast_updatedAlarmEvent()
-        SocketIO_events.broadcast_updatedAreas()
 
     def sensor_event_callback(channel):
         GarageGate.gateCheckStatus(channel)
@@ -68,7 +80,7 @@ def event_alarm_thread():
                     # if area with event sensor secured that raise ALARM
                     if query.get_AreaStatus_byID(areaDef['AreaID'])[0][0] == 'secured':
                         # trigger alarm
-                        __alert(sensorID, areaDef['AreaID'])
+                        alert(sensorID, areaDef['AreaID'])
                         break
 
         # ----------------- check PIR sensors -----------------
@@ -81,14 +93,14 @@ def event_alarm_thread():
                 # TEST o detekci samo spousteni alarmu-------------------------------------------
                 start_securing_all_house()
             if query.get_sensor_type_by_pin(channel) == 'remote alarm OFF':
-                AlarmFunctions.unsecure_all_house()
+                AlarmFunctions.unsecure_all_house(event_log.REMOTE_KEY)
             # check if it's alarm sensor
             for areaDef in query.get_AreaDefiniton():
                 if areaDef['SensorID'] == sensorID:
                     # if area with event sensor secured that raise ALARM
                     if query.get_AreaStatus_byID(areaDef['AreaID'])[0][0] == 'secured':
                         # trigger alarm
-                        __alert(sensorID, areaDef['AreaID'])
+                        alert(sensorID, areaDef['AreaID'])
                         break
 
     def init_Alarm():

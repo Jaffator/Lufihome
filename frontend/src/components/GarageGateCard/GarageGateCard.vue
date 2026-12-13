@@ -4,24 +4,20 @@
 
   <v-container class="pa-1 mt-0 mb-1" fluid style="width: 100%">
     <v-card :loading="loadingStrip" color="grey-darken-3" elevation="1" max-width="500" class="pa-0">
-      <template v-slot:title>
-        <v-icon class="ml-n1 mt-n2" icon="mdi mdi-garage" size="30"></v-icon>
-        <text class="text-subtitle-3 ml-2">Garage gate</text>
-      </template>
 
       <template v-slot:loader="{ isActive }">
         <v-progress-linear :active="isActive" :model-value="progressBar" color="green-accent-3" height="8"></v-progress-linear>
       </template>
-      <template v-slot:append>
+      <CardHeader icon="mdi-garage" title="Garage gate">
         <v-dialog v-model="dialog_setting" fullscreen :scrim="false" transition="dialog-bottom-transition">
           <template v-slot:activator="{ props }">
-            <v-col><v-btn :disabled="!$store.state.auth.admin" variant="text" v-bind="props" color="grey-darken-1" icon="mdi mdi-cog"></v-btn></v-col>
+            <v-btn :disabled="!$store.state.auth.admin" variant="text" v-bind="props" color="grey-darken-1" icon="mdi mdi-cog"></v-btn>
           </template>
           <GarageGateSetting @closeSetting="CloseSetting()"></GarageGateSetting>
         </v-dialog>
-      </template>
+      </CardHeader>
       <!------------ Sensors section ----------->
-      <v-container class="pa-1 mt-n6">
+      <v-container class="pa-1">
         <v-row align="center" justify="end" no-gutters>
           <v-col cols="6" align="center">
             <v-btn color="blue-grey-darken-1" class="rounded-pill" size="70" @pointerdown="isHolding = true" @pointerup="isHolding = false">
@@ -48,6 +44,7 @@ import axios from "axios";
 import { mapState } from "vuex";
 import GarageGateSetting from "./GarageGateSetting.vue";
 import Dialog from "../../components/Dialog.vue";
+import CardHeader from "../../components/CardHeader.vue";
 export default {
   data() {
     return {
@@ -68,6 +65,7 @@ export default {
     };
   },
   components: {
+    CardHeader,
     GarageGateSetting,
     Dialog,
   },
@@ -140,7 +138,7 @@ export default {
     },
     openGate() {
       axios
-        .get("/gateSwitch")
+        .post("/gateSwitch")
         .then((response) => {
           if (response.data != true) {
             this.ShowErrorDialog(response.data, true);

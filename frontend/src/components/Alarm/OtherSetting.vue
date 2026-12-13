@@ -16,6 +16,23 @@
               <v-text-field suffix="s" label="Alert time" v-model="alertTime" hide-details variant="solo" type="number" prepend-icon="mdi mdi-timer-lock"></v-text-field>
             </v-col>
           </v-row>
+          <v-row>
+            <v-col>
+              <!-- days to keep alarm snapshots, 0 = forever (#19) -->
+              <v-text-field
+                suffix="dní"
+                label="Snímky z poplachů"
+                v-model="snapshotDays"
+                hint="0 = nemazat"
+                persistent-hint
+                variant="solo"
+                type="number"
+                min="0"
+                max="3650"
+                prepend-icon="mdi mdi-image-multiple-outline"
+              ></v-text-field>
+            </v-col>
+          </v-row>
         </v-container>
       </v-card>
     </v-container>
@@ -31,6 +48,7 @@ export default {
     dialogColor: false,
     armTime: 0,
     alertTime: 0,
+    snapshotDays: 90,
     errorDialogtext: "",
     errorDialog: false,
     dialog: false,
@@ -57,6 +75,7 @@ export default {
           console.log(response.data);
           this.armTime = response.data["armtime"];
           this.alertTime = response.data["alerttime"];
+          this.snapshotDays = response.data["snapshotdays"];
         })
         .catch((error) => {
           this.ShowErrorDialog(error, false);
@@ -65,7 +84,7 @@ export default {
 
     save() {
       axios
-        .post("/updateAlarmSetting", { armtime: this.armTime, alerttime: this.alertTime })
+        .post("/updateAlarmSetting", { armtime: this.armTime, alerttime: this.alertTime, snapshotdays: this.snapshotDays })
         .then((response) => {
           if (response.data == true) {
             this.$store.commit("alarm/changeArmTime", this.armTime);
