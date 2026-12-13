@@ -44,7 +44,7 @@
           <!-- Mobile Offcanvas Sidebar -->
           <div class="offcanvas offcanvas-start text-bg-dark" data-bs-dismiss="offcanvas" tabindex="-1" id="mobileSidebar" aria-labelledby="offcanvasExampleLabel">
             <div class="offcanvas-header">
-              <h5 class="offcanvas-title" id="mobileSidebar"><i class="fa-solid fa-house-signal"></i> LufiHome</h5>
+              <h5 class="offcanvas-title" id="mobileSidebar"><img class="brand-mark" src="/img/icons/lufihome.svg" width="26" height="26" alt="" /> LufiHome</h5>
             </div>
             <div class="offcanvas-body">
               <Sidebar display="inline" />
@@ -53,7 +53,7 @@
 
           <!-- Brand -->
           <div class="navbar-brand text-white">
-            <span @click="reloadPage" height="25" alt="" loading="lazy">LufiHome</span>
+            <span class="brand" @click="reloadPage"><img class="brand-mark" src="/img/icons/lufihome.svg" width="26" height="26" alt="" />LufiHome</span>
             <v-icon icon="mdi mdi-circle-medium" v-bind:color="socketStatus == true ? 'green' : 'red'"></v-icon>
           </div>
         </div>
@@ -285,8 +285,14 @@ export default {
 .navbar-brand {
   margin-left: 0px;
 }
-.fa-house-signal {
-  color: rgb(21, 253, 13);
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.brand-mark {
+  vertical-align: -6px;
 }
 .router-link-exact-active {
   background: #0d6efd;

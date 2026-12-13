@@ -1,7 +1,9 @@
 // Web Push without the browser APIs (issue #18), so node --test can check it.
 // Used by webPush.js (the page) and service-worker.js.
 
-const ICON = "/img/icons/lufihome_icon.png";
+// White shield on transparent: Android shows it in the status bar. No `icon`:
+// Android would show it as a big picture on the right, next to the app icon.
+const BADGE = "/img/icons/badge-96x96.png";
 
 // "iPhone · Safari": how a device is listed under Edit account.
 // maxTouchPoints tells an iPad that asks for the desktop site from a Mac.
@@ -49,7 +51,7 @@ export function notificationFromPush(payload) {
   const p = payload && typeof payload === "object" ? payload : {};
   const options = {
     body: typeof p.body === "string" ? p.body : "",
-    icon: ICON,
+    badge: BADGE,
     data: { url: safeUrl(p.url) },
   };
   if (typeof p.tag === "string" && p.tag) {

@@ -61,7 +61,8 @@ test("alarm notification opens its detail", () => {
   assert.equal(n.options.tag, "alarm-Garáž");
   assert.equal(n.options.renotify, true); // a repeated alarm rings again, replacing the old one
   assert.deepEqual(n.options.data, { url: "/events?alarm=42" });
-  assert.equal(n.options.icon, "/img/icons/lufihome_icon.png");
+  assert.equal(n.options.icon, undefined); // no big logo on the right: the app icon on the left is enough
+  assert.equal(n.options.badge, "/img/icons/badge-96x96.png"); // white shield in the status bar
   assert.equal(n.options.image, undefined);
 });
 
